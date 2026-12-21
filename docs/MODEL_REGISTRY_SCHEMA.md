@@ -8,7 +8,7 @@ this document must stay in sync with it. Registry file: `models/registry.json`.
 | model_id | string | `^[a-z0-9][a-z0-9._-]*$`, unique |
 | version | string | semver `X.Y.Z` |
 | product | string | one of the 8 product ids |
-| target_function_ids | string[] | ids from domain catalog (e.g. `ECG-01`) |
+| target_function_ids | string[] | global ids from domain catalog (e.g. `01`, `47`) |
 | artifact_path | string | relative, `.onnx` only, no `..` |
 | sha256 | string | 64 lowercase hex |
 | source | string | upstream origin (recorded, never auto-fetched) |

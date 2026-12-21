@@ -23,56 +23,57 @@ Rule: dependencies point **downward and inward** only (`api -> products/inferenc
 unrelated products are untouched (open/closed via `ModelRunner` protocol).
 
 ## The eight products — 48 target functions (NOT implemented)
-| Product | Target function | Status |
+| ID | Product | Target function | Status |
+|---|---|---|---|
+| 01 | cardio-ecg | Arrhythmia Detection | target |
+| 02 | cardio-ecg | Atrial Fibrillation Detection | target |
+| 03 | cardio-ecg | Myocardial Infarction Detection | target |
+| 04 | cardio-ecg | Myocardial Ischemia Detection | target |
+| 05 | cardio-ecg | Conduction Disorders Detection | target |
+| 06 | cardio-ecg | QT Prolongation Assessment | target |
+| 07 | cardio-ecg | Electrical Age Estimation | target |
+| 08 | cardio-ecg | Silent Cardiac Disease Indicators | target |
+| 09 | cardio-muscle | Heart Failure Assessment | target |
+| 10 | cardio-muscle | Ejection Fraction Estimation | target |
+| 11 | cardio-muscle | Cardiomyopathy Detection | target |
+| 12 | cardio-muscle | Hypertrophic Cardiomyopathy (HCM) | target |
+| 13 | cardio-muscle | Dilated Cardiomyopathy (DCM) | target |
+| 14 | cardio-muscle | Myocarditis Detection | target |
+| 15 | cardio-muscle | Cardiac Amyloidosis Detection | target |
+| 16 | cardio-muscle | Right Ventricular Assessment | target |
+| 17 | cardio-valves | Aortic Stenosis | target |
+| 18 | cardio-valves | Mitral Regurgitation | target |
+| 19 | cardio-valves | Aortic Regurgitation | target |
+| 20 | cardio-valves | Mitral Stenosis | target |
+| 21 | cardio-valves | Tricuspid Valve Diseases | target |
+| 22 | cardio-valves | General Valve Assessment | target |
+| 23 | cardio-coronary | Coronary Artery Disease (CAD) | target |
+| 24 | cardio-coronary | Coronary Artery Calcium (CAC) | target |
+| 25 | cardio-coronary | Coronary Plaque Assessment | target |
+| 26 | cardio-coronary | Coronary Artery Stenosis | target |
+| 27 | cardio-coronary | Myocardial Ischemia | target |
+| 28 | cardio-coronary | Pulmonary Artery Hypertension | target |
+| 29 | cardio-echo | Echocardiographic View Classification | target |
+| 30 | cardio-echo | Cardiac Segmentation | target |
+| 31 | cardio-echo | Chamber Analysis | target |
+| 32 | cardio-echo | Wall Motion Analysis | target |
+| 33 | cardio-echo | Myocardial Strain | target |
+| 34 | cardio-echo | 3D Cardiac Reconstruction | target |
+| 35 | cardio-echo | Fetal Echocardiography | target |
+| 36 | cardio-mri | Cardiac MRI Segmentation | target |
+| 37 | cardio-mri | Myocardial Scar Detection | target |
+| 38 | cardio-mri | Cardiac Tissue Characterization | target |
+| 39 | cardio-ct | Cardiac CT Analysis | target |
+| 40 | cardio-ct | Coronary CT Angiography (CCTA) | target |
+| 41 | cardio-ct | Aortic Aneurysm Assessment | target |
+| 42 | cardio-ct | Congenital Heart Defect Assessment | target |
+| 43 | cardio-sounds-monitoring | Heart Murmur Detection | target |
+| 44 | cardio-sounds-monitoring | Heart Sound Classification | target |
+| 45 | cardio-sounds-monitoring | Wearable Cardiac Monitoring | target |
+| 46 | cardio-sounds-monitoring | Holter Analysis | target |
+| 47 | cardio-sounds-monitoring | Heart Rate Variability (HRV) | target |
+| 48 | cardio-sounds-monitoring | Cardiac Monitoring Event Detection | target |
 |---|---|---|
-| cardio-ecg | ECG-01 rhythm classification (sinus vs non-sinus) | target |
-| cardio-ecg | ECG-02 atrial fibrillation screening | target |
-| cardio-ecg | ECG-03 PR/QRS/QT interval measurement support | target |
-| cardio-ecg | ECG-04 conduction abnormality flagging (bundle branch patterns) | target |
-| cardio-ecg | ECG-05 ischemia-pattern flagging for clinician review | target |
-| cardio-ecg | ECG-06 signal quality / artifact detection | target |
-| cardio-ecg | ECG-07 heart rate variability (HRV) analysis support | target |
-| cardio-ecg | ECG-08 premature beat / ectopic beat detection support | target |
-| cardio-muscle | MUSC-01 myocardial strain estimation support | target |
-| cardio-muscle | MUSC-02 wall-motion abnormality flagging | target |
-| cardio-muscle | MUSC-03 ventricular hypertrophy pattern support | target |
-| cardio-muscle | MUSC-04 scar/fibrosis pattern flagging (imaging adjunct) | target |
-| cardio-muscle | MUSC-05 contractility index estimation support | target |
-| cardio-muscle | MUSC-06 regional function asymmetry scoring | target |
-| cardio-muscle | MUSC-07 mechanical dyssynchrony flagging support | target |
-| cardio-muscle | MUSC-08 myocardial work index estimation support | target |
-| cardio-valves | VALV-01 aortic stenosis severity support | target |
-| cardio-valves | VALV-02 mitral regurgitation severity support | target |
-| cardio-valves | VALV-03 aortic regurgitation severity support | target |
-| cardio-valves | VALV-04 mitral stenosis severity support | target |
-| cardio-valves | VALV-05 tricuspid regurgitation severity support | target |
-| cardio-valves | VALV-06 valve calcification / leaflet mobility flagging | target |
-| cardio-coronary | COR-01 coronary calcium burden estimation (CT adjunct) | target |
-| cardio-coronary | COR-02 stenosis location flagging (CTA adjunct) | target |
-| cardio-coronary | COR-03 plaque burden estimation support | target |
-| cardio-coronary | COR-04 vessel segmentation support | target |
-| cardio-coronary | COR-05 dominant lesion prioritization for review | target |
-| cardio-coronary | COR-06 anatomical variant flagging | target |
-| cardio-echo | ECHO-01 LVEF estimation support | target |
-| cardio-echo | ECHO-02 chamber dimension measurement support | target |
-| cardio-echo | ECHO-03 diastolic function grading support | target |
-| cardio-echo | ECHO-04 pericardial effusion flagging | target |
-| cardio-echo | ECHO-05 view classification (standard echo views) | target |
-| cardio-echo | ECHO-06 image quality / foreshortening detection | target |
-| cardio-echo | ECHO-07 global longitudinal strain (GLS) estimation support | target |
-| cardio-mri | MRI-01 ventricular volume measurement support | target |
-| cardio-mri | MRI-02 LVEF/Mass estimation support (CMR) | target |
-| cardio-mri | MRI-03 late gadolinium enhancement flagging support | target |
-| cardio-ct | CT-01 coronary calcium scoring support | target |
-| cardio-ct | CT-02 aortic dimension measurement support | target |
-| cardio-ct | CT-03 pulmonary embolism flagging support (CTA adjunct) | target |
-| cardio-ct | CT-04 cardiac chamber volume estimation support | target |
-| cardio-sounds-monitoring | SND-01 heart sound murmur flagging (phonocardiogram) | target |
-| cardio-sounds-monitoring | SND-02 S1/S2 segmentation support | target |
-| cardio-sounds-monitoring | SND-03 arrhythmia event flagging from monitoring streams | target |
-| cardio-sounds-monitoring | SND-04 heart-rate trend / tachy-brady episode flagging | target |
-| cardio-sounds-monitoring | SND-05 signal quality / noise detection | target |
-| cardio-sounds-monitoring | SND-06 multi-source alert prioritization support | target |
 |---|---|---|
 
 ## Runtime flow (future, once a verified model exists)
