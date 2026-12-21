@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+# Env / secrets
+.env
+.env.*
+!.env.example
+# Model weights: NEVER commit weights in Phase 00 (docs/MODEL_GOVERNANCE.md)
+*.onnx
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.pb
+*.tflite
+models/artifacts/*
+!models/artifacts/.gitkeep
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
