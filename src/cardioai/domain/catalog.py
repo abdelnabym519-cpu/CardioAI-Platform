@@ -25,7 +25,19 @@ class ProductId(StrEnum):
     SOUNDS_MONITORING = "cardio-sounds-monitoring"
 
 
-# 8 products x 6 target functions = 48. IDs are stable and never renumbered.
+# Agreed distribution (corrected Phase 00): 8+8+6+6+7+3+4+6 = 48 target functions.
+# IDs are stable and never renumbered. `catalog_summary()` must match this exactly
+# (asserted in tests/test_catalog.py::test_exact_agreed_distribution).
+EXPECTED_DISTRIBUTION: dict[ProductId, int] = {
+    ProductId.ECG: 8,
+    ProductId.MUSCLE: 8,
+    ProductId.VALVES: 6,
+    ProductId.CORONARY: 6,
+    ProductId.ECHO: 7,
+    ProductId.MRI: 3,
+    ProductId.CT: 4,
+    ProductId.SOUNDS_MONITORING: 6,
+}
 CATALOG: dict[ProductId, tuple[str, ...]] = {
     ProductId.ECG: (
         "ECG-01 rhythm classification (sinus vs non-sinus)",
@@ -34,6 +46,8 @@ CATALOG: dict[ProductId, tuple[str, ...]] = {
         "ECG-04 conduction abnormality flagging (bundle branch patterns)",
         "ECG-05 ischemia-pattern flagging for clinician review",
         "ECG-06 signal quality / artifact detection",
+        "ECG-07 heart rate variability (HRV) analysis support",
+        "ECG-08 premature beat / ectopic beat detection support",
     ),
     ProductId.MUSCLE: (
         "MUSC-01 myocardial strain estimation support",
@@ -42,6 +56,8 @@ CATALOG: dict[ProductId, tuple[str, ...]] = {
         "MUSC-04 scar/fibrosis pattern flagging (imaging adjunct)",
         "MUSC-05 contractility index estimation support",
         "MUSC-06 regional function asymmetry scoring",
+        "MUSC-07 mechanical dyssynchrony flagging support",
+        "MUSC-08 myocardial work index estimation support",
     ),
     ProductId.VALVES: (
         "VALV-01 aortic stenosis severity support",
@@ -66,22 +82,18 @@ CATALOG: dict[ProductId, tuple[str, ...]] = {
         "ECHO-04 pericardial effusion flagging",
         "ECHO-05 view classification (standard echo views)",
         "ECHO-06 image quality / foreshortening detection",
+        "ECHO-07 global longitudinal strain (GLS) estimation support",
     ),
     ProductId.MRI: (
         "MRI-01 ventricular volume measurement support",
         "MRI-02 LVEF/Mass estimation support (CMR)",
         "MRI-03 late gadolinium enhancement flagging support",
-        "MRI-04 congenital anatomy flagging support",
-        "MRI-05 tissue characterization support (T1/T2 adjunct)",
-        "MRI-06 CMR view/sequence classification",
     ),
     ProductId.CT: (
         "CT-01 coronary calcium scoring support",
         "CT-02 aortic dimension measurement support",
         "CT-03 pulmonary embolism flagging support (CTA adjunct)",
         "CT-04 cardiac chamber volume estimation support",
-        "CT-05 extracardiac incidental flagging for review",
-        "CT-06 CT image quality / artifact detection",
     ),
     ProductId.SOUNDS_MONITORING: (
         "SND-01 heart sound murmur flagging (phonocardiogram)",

@@ -31,12 +31,16 @@ unrelated products are untouched (open/closed via `ModelRunner` protocol).
 | cardio-ecg | ECG-04 conduction abnormality flagging (bundle branch patterns) | target |
 | cardio-ecg | ECG-05 ischemia-pattern flagging for clinician review | target |
 | cardio-ecg | ECG-06 signal quality / artifact detection | target |
+| cardio-ecg | ECG-07 heart rate variability (HRV) analysis support | target |
+| cardio-ecg | ECG-08 premature beat / ectopic beat detection support | target |
 | cardio-muscle | MUSC-01 myocardial strain estimation support | target |
 | cardio-muscle | MUSC-02 wall-motion abnormality flagging | target |
 | cardio-muscle | MUSC-03 ventricular hypertrophy pattern support | target |
 | cardio-muscle | MUSC-04 scar/fibrosis pattern flagging (imaging adjunct) | target |
 | cardio-muscle | MUSC-05 contractility index estimation support | target |
 | cardio-muscle | MUSC-06 regional function asymmetry scoring | target |
+| cardio-muscle | MUSC-07 mechanical dyssynchrony flagging support | target |
+| cardio-muscle | MUSC-08 myocardial work index estimation support | target |
 | cardio-valves | VALV-01 aortic stenosis severity support | target |
 | cardio-valves | VALV-02 mitral regurgitation severity support | target |
 | cardio-valves | VALV-03 aortic regurgitation severity support | target |
@@ -55,24 +59,21 @@ unrelated products are untouched (open/closed via `ModelRunner` protocol).
 | cardio-echo | ECHO-04 pericardial effusion flagging | target |
 | cardio-echo | ECHO-05 view classification (standard echo views) | target |
 | cardio-echo | ECHO-06 image quality / foreshortening detection | target |
+| cardio-echo | ECHO-07 global longitudinal strain (GLS) estimation support | target |
 | cardio-mri | MRI-01 ventricular volume measurement support | target |
 | cardio-mri | MRI-02 LVEF/Mass estimation support (CMR) | target |
 | cardio-mri | MRI-03 late gadolinium enhancement flagging support | target |
-| cardio-mri | MRI-04 congenital anatomy flagging support | target |
-| cardio-mri | MRI-05 tissue characterization support (T1/T2 adjunct) | target |
-| cardio-mri | MRI-06 CMR view/sequence classification | target |
 | cardio-ct | CT-01 coronary calcium scoring support | target |
 | cardio-ct | CT-02 aortic dimension measurement support | target |
 | cardio-ct | CT-03 pulmonary embolism flagging support (CTA adjunct) | target |
 | cardio-ct | CT-04 cardiac chamber volume estimation support | target |
-| cardio-ct | CT-05 extracardiac incidental flagging for review | target |
-| cardio-ct | CT-06 CT image quality / artifact detection | target |
 | cardio-sounds-monitoring | SND-01 heart sound murmur flagging (phonocardiogram) | target |
 | cardio-sounds-monitoring | SND-02 S1/S2 segmentation support | target |
 | cardio-sounds-monitoring | SND-03 arrhythmia event flagging from monitoring streams | target |
 | cardio-sounds-monitoring | SND-04 heart-rate trend / tachy-brady episode flagging | target |
 | cardio-sounds-monitoring | SND-05 signal quality / noise detection | target |
 | cardio-sounds-monitoring | SND-06 multi-source alert prioritization support | target |
+|---|---|---|
 
 ## Runtime flow (future, once a verified model exists)
 `HTTP -> validate -> Preprocessor -> OnnxCpuRunner (CPU EP) -> Postprocessor -> labeled result + ExecutionMetadata`.
