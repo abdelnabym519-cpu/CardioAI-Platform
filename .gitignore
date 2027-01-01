@@ -28,3 +28,8 @@ models/artifacts/*
 Thumbs.db
 .idea/
 .vscode/
+models/**/*.onnx
+models/**/*.pt
+models/**/*.pth
+models/**/*.ckpt
+*.bin

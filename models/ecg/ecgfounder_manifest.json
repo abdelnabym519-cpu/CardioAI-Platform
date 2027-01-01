@@ -1,0 +1,61 @@
+{
+  "engine": "cardio_ecg",
+  "schema_version": "1.0.0",
+  "model_name": "ECGFounder",
+  "source_repo": "https://github.com/PKUDigitalHealth/ECGFounder",
+  "license_audit": {
+    "ecgfounder": "MIT (verified: LICENSE file in cloned repo, Copyright (c) 2025 PKUDigitalHealth; GitHub API SPDX MIT). Weights license scope not separately stated upstream.",
+    "neurokit2": "MIT (verified via GitHub API: neuropsychology/NeuroKit license SPDX MIT)",
+    "os_hrv_chronos": "MIT (verified via GitHub API: apinzone/OS_HRV license MIT; 'ChronOS' alias not independently confirmed)",
+    "bimsb_ecg_age_repo": "NO_LICENSE (verified: no LICENSE via GitHub API 404; do not copy code; apply -15.18y CLBBB bias gate independently)"
+  },
+  "variants": {
+    "12_lead": {
+      "onnx_file": "ecgfounder_12lead.onnx",
+      "sha256": null,
+      "sampling_rate_hz": 500,
+      "window_seconds": 10,
+      "n_samples": 5000,
+      "lead_order": [
+        "I",
+        "II",
+        "III",
+        "aVR",
+        "aVL",
+        "aVF",
+        "V1",
+        "V2",
+        "V3",
+        "V4",
+        "V5",
+        "V6"
+      ],
+      "input_unit": null,
+      "normalization": "Verified from upstream dataset.py/util.py: bandpass filter (50 Hz notch + Butterworth 0.67-40 Hz + median baseline removal), resample to 5000 samples @500 Hz, then z-score normalization"
+    },
+    "1_lead": {
+      "onnx_file": "ecgfounder_1lead.onnx",
+      "sha256": null,
+      "sampling_rate_hz": 500,
+      "window_seconds": 10,
+      "n_samples": 5000,
+      "lead_name": "I",
+      "input_unit": null,
+      "normalization": "Verified from upstream dataset.py/util.py: bandpass filter (50 Hz notch + Butterworth 0.67-40 Hz + median baseline removal), resample to 5000 samples @500 Hz, then z-score normalization"
+    }
+  },
+  "label_indices": {
+    "clbbb": null,
+    "atrial_fibrillation": null,
+    "heart_block_keys": null
+  },
+  "safety_rules": {
+    "clbbb_gate_enabled": true,
+    "clbbb_bias_years_ref": -15.18,
+    "clbbb_cohens_d_ref": -1.515,
+    "hrv_min_sampling_rate_hz": 256,
+    "hrv_min_duration_seconds": 120,
+    "hrv_preferred_duration_seconds": 300,
+    "clinical_disclaimer": "Clinical decision support only -- not an independent medical diagnosis."
+  }
+}
