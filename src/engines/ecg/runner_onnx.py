@@ -116,3 +116,7 @@ class ECGFounderRunner:
     def release(self) -> None:
         self._session = None
         gc.collect()
+
+    def unload(self) -> None:
+        """Drop the ONNX session and reclaim RAM (session-manager hook)."""
+        self.release()
