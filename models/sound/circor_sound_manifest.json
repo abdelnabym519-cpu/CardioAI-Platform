@@ -1,0 +1,60 @@
+{
+  "engine": "cardio_sound",
+  "schema_version": "1.0.0",
+  "model_name": "CirCor DigiScope sound classifier",
+  "onnx_file": "circor_sound.onnx",
+  "sha256": "f1a380a3474aa89ef50817626aaec9ae03b1f8a0c8dca8308b796e426e857517",
+  "size_mb": 0.92,
+  "dataset": {
+    "name": "CirCor DigiScope v1.0.3",
+    "doi": "10.13026/tshs-mw03"
+  },
+  "license": {
+    "data": "ODC-By v1.0",
+    "code": "MIT"
+  },
+  "input_shape": [
+    1,
+    1,
+    64,
+    310
+  ],
+  "sample_rate_hz": 4000,
+  "duration_sec": 10,
+  "stft": {
+    "n_fft": 512,
+    "hop_length": 128,
+    "n_mels": 64
+  },
+  "outputs": {
+    "murmur_logits": {
+      "shape": [
+        1,
+        3
+      ],
+      "labels": [
+        "Absent",
+        "Present",
+        "Unknown"
+      ]
+    },
+    "outcome_logits": {
+      "shape": [
+        1,
+        2
+      ],
+      "labels": [
+        "Normal",
+        "Abnormal"
+      ]
+    }
+  },
+  "validation_baseline": {
+    "murmur_acc": 0.8,
+    "murmur_f1_macro": 0.4608,
+    "outcome_acc": 0.6016,
+    "outcome_auroc": 0.6691
+  },
+  "provider": "CPUExecutionProvider",
+  "clinical_disclaimer": "Clinical decision support only -- not an independent medical diagnosis. Subject to SaMD requirements (FDA Jan 2026 CDS guidance; EU MDR Rule 11)."
+}
