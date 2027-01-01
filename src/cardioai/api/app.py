@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Any, cast
 
 from fastapi import FastAPI
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from .. import __version__
 from ..domain.catalog import CATALOG, catalog_summary
@@ -30,6 +30,24 @@ def get_ecg_service() -> Any:
         _ecg_service = ECGService()
     return _ecg_service
 
+def _models_registered_count() -> int:
+    import json as _json
+    from pathlib import Path as _Path
+
+    registry = _Path(__file__).resolve().parents[3] / "models" / "registry.json"
+    try:
+        data = _json.loads(registry.read_text(encoding="utf-8"))
+        return len(data.get("models", []))
+    except Exception:  # noqa: BLE001 - health must never 500 on registry issues
+        return 0
+
+
+def _index_html() -> str:
+    from pathlib import Path as _Path
+
+    path = _Path(__file__).resolve().parent / "static" / "index.html"
+    return path.read_text(encoding="utf-8")
+
 
 def create_app() -> FastAPI:
     configure_logging("INFO")
@@ -45,13 +63,18 @@ def create_app() -> FastAPI:
             status_code=exc.http_status, content={"error": exc.code, "message": str(exc)}
         )
 
+    @app.get("/")
+    def index() -> HTMLResponse:
+        return HTMLResponse(content=_index_html())
+
     @app.get("/health")
     def health() -> dict[str, object]:
         return {
             "status": "ok",
             "version": __version__,
-            "models_loaded": 0,
-            "note": "Phase 00: no model weights registered or loaded",
+            "models_registered": _models_registered_count(),
+            "models_loaded": get_ecg_service().loaded_count(),
+            "note": "Registered = entries in models/registry.json; loaded = live ONNX sessions",
         }
 
     @app.get("/catalog")
@@ -87,6 +110,7 @@ def create_app() -> FastAPI:
                 variant=str(payload.get("variant", "12_lead")),
                 ecg_age_years=payload.get("ecg_age_years"),
                 qrs_duration_ms=payload.get("qrs_duration_ms"),
+                clbbb_threshold=float(payload.get("clbbb_threshold", 0.3)),
             )
         except (TypeError, ValueError) as exc:
             return JSONResponse(

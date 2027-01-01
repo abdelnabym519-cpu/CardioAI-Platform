@@ -26,7 +26,7 @@ def apply_gate(
     *,
     ecg_age_years: float | None = None,
     clbbb_prob: float | None = None,
-    clbbb_threshold: float = 0.5,
+    clbbb_threshold: float = 0.3,  # calibrated PTB-XL folds 9+10 (see manifest)
     qrs_duration_ms: float | None = None,
     clbbb_label_key: str | None = None,
     clbbb_label_index: int | None = None,
