@@ -74,12 +74,14 @@ class ECGService:
         if variant not in self._runners:
             manifest = load_manifest(self._manifest_path)
             fname = manifest["variants"][variant]["onnx_file"]
-            self._runners[variant] = ECGFounderRunner(
+            built = ECGFounderRunner(
                 self._model_dir / fname,
                 manifest_path=self._manifest_path,
                 variant=variant,
                 require_sha256=True,
             )
+            self._runners[variant] = built
+            self._session_manager.register(f"ecg:{variant}", built)
         return self._runners[variant]
 
     def loaded_count(self) -> int:
@@ -88,11 +90,20 @@ class ECGService:
 
     def unload_all(self) -> list[str]:
         """Release every loaded ECG runner session; returns released keys."""
+        loaded_keys = [
+            f"ecg:{k}" for k, r in self._runners.items() if bool(getattr(r, "is_loaded", False))
+        ]
         released = self._session_manager.unload_all()
-        for key in list(self._runners):
+        # Any service runner not tracked by the manager (defensive): unload it too.
+        for key, runner in list(self._runners.items()):
             self._session_manager.unload(f"ecg:{key}")
+            for hook in ("unload", "release"):
+                fn = getattr(runner, hook, None)
+                if callable(fn):
+                    fn()
+                    break
         self._runners.clear()
-        return released
+        return released if released else loaded_keys
 
     def status(self) -> dict[str, Any]:
         manifest = load_manifest(self._manifest_path)
@@ -103,9 +114,8 @@ class ECGService:
             "model_version": manifest.get("schema_version"),
             "labels_verified": labels.get("clbbb") is not None,
             "variants": sorted(manifest.get("variants", {}).keys()),
-            "runner_loaded": any(
-                bool(getattr(r, "is_loaded", False)) for r in self._runners.values()
-            ),
+            "runner_loaded": self.loaded_count() > 0,
+            "runners_loaded_count": self.loaded_count(),
             "clinical_disclaimer": CLINICAL_DISCLAIMER,
         }
 
