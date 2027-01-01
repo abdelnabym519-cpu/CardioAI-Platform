@@ -48,3 +48,7 @@ mypy_path = "src"
 [[tool.mypy.overrides]]
 module = "onnxruntime.*"
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["scipy.*", "neurokit2.*"]
+ignore_missing_imports = true

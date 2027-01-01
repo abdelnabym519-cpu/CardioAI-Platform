@@ -1,0 +1,150 @@
+"""Cardio ECG analysis service: preprocess -> ONNX -> features -> CLBBB gate.
+
+Fail-closed labeling: sigmoid probabilities are keyed by label NAME only when
+the manifest label ordering is verified; otherwise index-keyed raw scores are
+returned with labels_verified=False so nothing is mislabeled.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, Protocol, cast
+
+import numpy as np
+
+from .clbbb_gate import apply_gate
+from .features_nk_hrv import analyze_features
+from .preprocess import PreprocessConfig, preprocess
+from .runner_onnx import ECGFounderRunner
+
+CLINICAL_DISCLAIMER = (
+    "Clinical decision support only -- not an independent medical diagnosis. "
+    "Subject to SaMD regulatory requirements (FDA January 2026 CDS guidance; "
+    "EU MDR Rule 11)."
+)
+ROOT = Path(__file__).resolve().parents[3]
+DEFAULT_MANIFEST = ROOT / "models" / "ecg" / "ecgfounder_manifest.json"
+DEFAULT_MODEL_DIR = ROOT / "models" / "ecg"
+
+
+class RunnerProtocol(Protocol):
+    @property
+    def is_loaded(self) -> bool: ...
+
+    def predict(self, tensor: np.ndarray) -> np.ndarray: ...
+
+
+def load_manifest(path: Path = DEFAULT_MANIFEST) -> dict[str, Any]:
+    return cast(dict[str, Any], json.loads(Path(path).read_text(encoding="utf-8")))
+
+
+def _sigmoid(x: np.ndarray) -> np.ndarray:
+    return cast(np.ndarray, 1.0 / (1.0 + np.exp(-x)))
+
+
+class ECGService:
+    def __init__(
+        self,
+        runner: RunnerProtocol | None = None,
+        manifest_path: Path = DEFAULT_MANIFEST,
+        model_dir: Path = DEFAULT_MODEL_DIR,
+    ) -> None:
+        self._manifest_path = Path(manifest_path)
+        self._model_dir = Path(model_dir)
+        self._runner: RunnerProtocol | None = runner  # lazy-built on first use
+
+    def _get_runner(self, variant: str) -> RunnerProtocol:
+        if self._runner is None:
+            manifest = load_manifest(self._manifest_path)
+            fname = manifest["variants"][variant]["onnx_file"]
+            built: RunnerProtocol = ECGFounderRunner(
+                self._model_dir / fname,
+                manifest_path=self._manifest_path,
+                variant=variant,
+                require_sha256=True,
+            )
+            self._runner = built
+        return self._runner
+
+    def status(self) -> dict[str, Any]:
+        manifest = load_manifest(self._manifest_path)
+        labels = manifest.get("label_indices", {})
+        return {
+            "engine": manifest.get("engine"),
+            "model_name": manifest.get("model_name"),
+            "model_version": manifest.get("schema_version"),
+            "labels_verified": labels.get("clbbb") is not None,
+            "variants": sorted(manifest.get("variants", {}).keys()),
+            "runner_loaded": bool(getattr(self._runner, "is_loaded", False)),
+            "clinical_disclaimer": CLINICAL_DISCLAIMER,
+        }
+
+    def analyze(
+        self,
+        signal: np.ndarray,
+        sampling_rate_hz: float,
+        *,
+        variant: str = "12_lead",
+        ecg_age_years: float | None = None,
+        qrs_duration_ms: float | None = None,
+        clbbb_threshold: float = 0.5,
+        config: PreprocessConfig | None = None,
+    ) -> dict[str, Any]:
+        manifest = load_manifest(self._manifest_path)
+        labels_verified = manifest.get("label_indices", {}).get("clbbb") is not None
+        pre = preprocess(signal, sampling_rate_hz, config)
+        warnings: list[str] = list(pre.warnings)
+
+        result: dict[str, Any] = {
+            "status": "ok",
+            "model_version": manifest.get("schema_version"),
+            "labels_verified": labels_verified,
+            "lead_names": list(pre.lead_names),
+            "notch_hz": pre.notch_hz,
+            "clinical_disclaimer": CLINICAL_DISCLAIMER,
+        }
+
+        clbbb_prob: float | None = None
+        try:
+            logits = np.asarray(self._get_runner(variant).predict(pre.model_tensor)).ravel()
+            probs = _sigmoid(logits.astype(np.float64))
+            if labels_verified:
+                # A verified ordering table would live here; until then this
+                # branch is unreachable because manifest indices stay null.
+                result["probabilities"] = {str(i): float(p) for i, p in enumerate(probs)}
+            else:
+                result["raw_scores"] = {str(i): float(p) for i, p in enumerate(probs)}
+                result["raw_logits"] = {str(i): float(v) for i, v in enumerate(logits)}
+                warnings.append("LABELS_UNVERIFIED_INDEX_KEYED_SCORES")
+            if not labels_verified:
+                clbbb_prob = None
+        except (FileNotFoundError, RuntimeError) as exc:
+            result["status"] = "model_unavailable"
+            result["error"] = str(exc)
+            warnings.append("MODEL_UNAVAILABLE")
+
+        feats = analyze_features(pre.cleaned_signal[0], pre.sampling_rate_hz, pre.duration_seconds)
+        result["signal_quality"] = feats.signal_quality
+        result["low_signal_quality"] = feats.low_signal_quality
+        result["qtc_ms"] = feats.qtc_ms
+        result["qtc_warning"] = feats.qtc_warning
+        result["hrv_status"] = feats.hrv_status
+        result["hrv_metrics"] = feats.hrv_metrics
+        result["os_hrv_note"] = feats.os_hrv_note
+        warnings.extend(feats.warnings)
+
+        gate = apply_gate(
+            ecg_age_years=ecg_age_years,
+            clbbb_prob=clbbb_prob,
+            clbbb_threshold=clbbb_threshold,
+            qrs_duration_ms=qrs_duration_ms,
+            clbbb_label_index=manifest.get("label_indices", {}).get("clbbb"),
+        )
+        result["ecg_age_display"] = gate.ecg_age_display
+        result["ecg_age_suppressed"] = gate.ecg_age_suppressed
+        if gate.warning_code:
+            result["gate_warning_code"] = gate.warning_code
+            warnings.append(gate.warning_code)
+        result["warnings"] = warnings
+        return result
