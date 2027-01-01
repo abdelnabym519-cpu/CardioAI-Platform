@@ -131,7 +131,7 @@ PLATFORM_PRODUCTS: tuple[dict[str, object], ...] = (
         "id": "echo",
         "name": "Cardio Echo",
         "modality": "Echocardiography",
-        "status": "planned_audit_pending",
+        "status": "active",
         "depends_on": [],
     },
     {
