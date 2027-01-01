@@ -88,12 +88,13 @@ def _qtc_ms(
     rpeaks: np.ndarray | None,
     warnings: list[str] | None = None,
 ) -> float | None:
-    """Baseline QTc (Fridericia) from median QT and median RR, computed directly.
+    """Baseline QTc (Fridericia) with beat-aligned pairing from delineate info.
 
-    nk.ecg_intervalrelated raises on neurokit2 0.3.0 without an ECG_Rate
-    column, so QT is taken directly from delineate peaks:
-    QT_i = (ECG_T_Offsets - ECG_R_Onsets)/fs; QTc = QT / RR^(1/3) (Fridericia),
-    using medians, returned in ms. Failures append a warning (never silent).
+    Uses the per-beat arrays in ecg_delineate's info dict (same length as
+    rpeaks, NaN per failed beat) instead of flatnonzero() on the binary waves
+    frame — the latter drops NaN beats and shifts T offsets by whole cycles
+    (observed QTc=5630 ms on PTB-XL ecg_id=180). Ordering and physiological
+    plausibility are enforced per beat; failures warn explicitly.
     """
     import neurokit2 as nk
 
@@ -101,39 +102,48 @@ def _qtc_ms(
         if warnings is not None:
             warnings.append(f"qtc_computation_failed:{msg}")
 
+    if rpeaks is None or len(rpeaks) < 2:
+        _warn("insufficient_valid_beats")
+        return None
     try:
-        waves, _info = nk.ecg_delineate(cleaned, rpeaks=rpeaks, sampling_rate=int(fs), method="dwt")
-        # ecg_delineate returns sample-indexed arrays: event positions are the
-        # indices where values are nonzero. Pair i-th R onset with i-th T offset.
-        t_off = np.asarray(waves["ECG_T_Offsets"], dtype=float)
-        r_on = np.asarray(waves["ECG_R_Onsets"], dtype=float)
-        t_pos = np.flatnonzero(t_off > 0)
-        r_pos = np.flatnonzero(r_on > 0)
-        n_pairs = min(len(t_pos), len(r_pos))
-        if n_pairs == 0:
-            _warn("no_valid_T_offset_onset_pairs")
+        _waves, info = nk.ecg_delineate(
+            cleaned, rpeaks=rpeaks, sampling_rate=int(fs), method="dwt"
+        )
+        r_on = np.asarray(info["ECG_R_Onsets"], dtype=float)
+        t_off = np.asarray(info["ECG_T_Offsets"], dtype=float)
+        rp = np.asarray(rpeaks, dtype=float)
+        n = min(len(rp), len(r_on), len(t_off))
+        qt_ms_list: list[float] = []
+        for i in range(n):
+            onset, peak, offset = r_on[i], rp[i], t_off[i]
+            if not (np.isfinite(onset) and np.isfinite(peak) and np.isfinite(offset)):
+                continue
+            if not (onset <= peak < offset):
+                continue
+            if i + 1 < len(rp) and not (offset < rp[i + 1]):
+                continue
+            qt_ms = (offset - onset) / fs * 1000.0
+            if 150.0 <= qt_ms <= 700.0:
+                qt_ms_list.append(float(qt_ms))
+        if len(qt_ms_list) < 3:
+            _warn("insufficient_valid_beats")
             return None
-        qt_samples = t_pos[:n_pairs].astype(float) - r_pos[:n_pairs].astype(float)
-        qt_samples = qt_samples[qt_samples > 0]
-        if qt_samples.size == 0:
-            _warn("no_valid_T_offset_onset_pairs")
+        rr_all = np.diff(rp) / fs
+        rr_all = rr_all[np.isfinite(rr_all)]
+        rr_valid = rr_all[(rr_all >= 0.25) & (rr_all <= 3.0)]
+        if rr_valid.size == 0:
+            _warn("no_valid_RR_interval")
             return None
-        qt_s = float(np.median(qt_samples) / fs)
-        rr_s: float | None = None
-        if rpeaks is not None and len(rpeaks) >= 2:
-            rr = np.diff(np.asarray(rpeaks, dtype=float)) / fs
-            rr = rr[rr > 0]
-            if rr.size:
-                rr_s = float(np.median(rr))
-        if rr_s is None or rr_s <= 0:
-            _warn("no_RR_interval")
-            return None
+        qt_s = float(np.median(qt_ms_list)) / 1000.0
+        rr_s = float(np.median(rr_valid))
         qtc_ms = (qt_s / (rr_s ** (1.0 / 3.0))) * 1000.0
-        return float(qtc_ms) if np.isfinite(qtc_ms) else None
+        if not np.isfinite(qtc_ms) or not (250.0 <= qtc_ms <= 700.0):
+            _warn("out_of_physiological_range")
+            return None
+        return float(qtc_ms)
     except Exception as exc:  # noqa: BLE001
         _warn(type(exc).__name__)
         return None
-
 
 def analyze_features(
     lead_i: np.ndarray, sampling_rate_hz: float, duration_seconds: float

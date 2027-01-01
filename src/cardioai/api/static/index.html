@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" translate="no" dir="ltr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -44,37 +44,46 @@
 <body>
 <header>
   <div><h1>CardioAI &middot; ECG Workbench</h1><div class="sub">Clinical decision support only &mdash; not an independent medical diagnosis (FDA Jan 2026 CDS / EU MDR Rule 11).</div></div>
-  <div id="statusBadges"><span class="badge">health: &hellip;</span> <span class="badge">ecg: &hellip;</span></div>
+  <div id="statusBadges" lang="en" translate="no" dir="ltr" class="notranslate"><span class="badge">health: &hellip;</span> <span class="badge">ecg: &hellip;</span></div>
 </header>
 <main>
   <div class="grid">
     <section class="card">
       <h2>ECG payload (JSON)</h2>
-      <textarea id="payload" spellcheck="false" placeholder='{"signal": [[...]], "sampling_rate_hz": 500, "variant": "12_lead", "ecg_age_years": 52, "qrs_duration_ms": 96}'></textarea>
+      <textarea id="payload" lang="en" translate="no" dir="ltr" class="notranslate" spellcheck="false" placeholder='{"signal": [[...]], "sampling_rate_hz": 500, "variant": "12_lead", "ecg_age_years": 52, "qrs_duration_ms": 96}'></textarea>
       <div class="row">
         <button id="analyzeBtn">Analyze</button>
         <button class="secondary" id="demoBtn">Load demo payload</button>
+        <label class="secondary" style="border:1px solid var(--line);border-radius:4px;padding:7px 12px;cursor:pointer;background:var(--slate-bg);font-size:13.5px">
+          Upload .json<input type="file" id="fileInput" accept=".json,application/json" hidden>
+        </label>
+      </div>
+      <div class="row">
+        <label for="thresholdInput" style="font-size:13px;color:var(--muted)">CLBBB threshold</label>
+        <input type="number" id="thresholdInput" value="0.3" min="0.01" max="0.99" step="0.05"
+               lang="en" translate="no" dir="ltr"
+               style="width:84px;padding:6px 8px;border:1px solid var(--line);border-radius:4px;font-family:inherit">
       </div>
       <div class="err" id="errBox"></div>
       <h2 style="margin-top:18px">Result summary</h2>
-      <dl class="kv" id="summaryKv"><dt>Status</dt><dd>&mdash;</dd></dl>
-      <div id="gateBadge" style="margin-top:10px"></div>
+      <dl class="kv" id="summaryKv" lang="en" translate="no" dir="ltr" class="notranslate"><dt>Status</dt><dd>&mdash;</dd></dl>
+      <div id="gateBadge" style="margin-top:10px" lang="en" translate="no" dir="ltr" class="notranslate"></div>
     </section>
     <section>
       <div class="card">
         <h2>Waveform</h2>
         <canvas id="wave" height="340"></canvas>
-        <div class="sub" id="waveMeta">No signal loaded.</div>
+        <div class="sub" id="waveMeta" lang="en" translate="no" dir="ltr" class="notranslate">No signal loaded.</div>
       </div>
       <div class="card" style="margin-top:18px">
         <h2>Top predictions</h2>
-        <table><thead><tr><th>Label</th><th style="text-align:right">Probability</th></tr></thead><tbody id="topPreds"><tr><td colspan="2">No results yet.</td></tr></tbody></table>
+        <table><thead><tr><th>Label</th><th style="text-align:right">Probability</th></tr></thead><tbody id="topPreds" lang="en" translate="no" dir="ltr" class="notranslate"><tr><td colspan="2">No results yet.</td></tr></tbody></table>
       </div>
       <div class="card" style="margin-top:18px">
         <h2>All classes (150)</h2>
         <input type="search" id="labelFilter" placeholder="Filter labels&hellip;">
         <div class="scroll" style="margin-top:8px">
-          <table><thead><tr><th>#</th><th>Label</th><th style="text-align:right">Probability</th></tr></thead><tbody id="allPreds"></tbody></table>
+          <table><thead><tr><th>#</th><th>Label</th><th style="text-align:right">Probability</th></tr></thead><tbody id="allPreds" lang="en" translate="no" dir="ltr" class="notranslate"></tbody></table>
         </div>
       </div>
     </section>
@@ -116,6 +125,9 @@ function drawWave(){
   for(let li=0; li<leads.length; li++){
     ctx.strokeStyle = '#efe3cc';
     ctx.beginPath(); ctx.moveTo(0, li*rowH); ctx.lineTo(W, li*rowH); ctx.stroke();
+    ctx.strokeStyle = '#f6eeda';
+    for(let g=1; g<4; g++){ const gy = li*rowH + rowH*g/4;
+      ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke(); }
     let lo=Infinity, hi=-Infinity;
     for(const v of leads[li]){ if(v<lo)lo=v; if(v>hi)hi=v; }
     const mid = li*rowH + rowH/2, amp = (rowH/2 - 6) / Math.max(Math.abs(lo), Math.abs(hi), 1e-9);
@@ -171,12 +183,21 @@ $('demoBtn').addEventListener('click', ()=>{
   const p = demoPayload(); $('payload').value = JSON.stringify(p);
   lastSignal = p.signal; lastFs = p.sampling_rate_hz; drawWave();
 });
+$('fileInput').addEventListener('change', async e=>{
+  const f = e.target.files[0]; if(!f) return;
+  const text = await f.text();
+  $('payload').value = text;
+  try{ const p = JSON.parse(text);
+    if(Array.isArray(p.signal)){ lastSignal = p.signal; lastFs = p.sampling_rate_hz || 500; drawWave(); }
+  }catch(_e){ /* waveform preview waits for valid JSON; Analyze will report it */ }
+});
 $('analyzeBtn').addEventListener('click', async ()=>{
   $('errBox').style.display = 'none';
   let payload;
   try{ payload = JSON.parse($('payload').value); }
   catch(e){ $('errBox').textContent = 'Invalid JSON: ' + e.message; $('errBox').style.display='block'; return; }
   if(Array.isArray(payload.signal)){ lastSignal = payload.signal; lastFs = payload.sampling_rate_hz || 500; drawWave(); }
+  payload.clbbb_threshold = parseFloat($('thresholdInput').value || '0.3');
   const res = await fetch('/ecg/analyze', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
   const body = await res.json().catch(()=>({}));
   if(res.status === 422){
