@@ -54,3 +54,6 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 module = ["scipy.*", "neurokit2.*"]
 ignore_missing_imports = true
+
+[tool.setuptools.package-data]
+cardioai = ["api/static/*.html"]

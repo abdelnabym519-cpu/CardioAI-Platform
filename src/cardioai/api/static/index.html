@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CardioAI — ECG Workbench</title>
+<style>
+  :root{--paper:#faf8f4;--ink:#2f3542;--muted:#6b7280;--line:#ddd6c9;--card:#ffffff;
+        --amber:#b45309;--amber-bg:#fdf3e3;--slate-bg:#eef1f4;--ok:#3f6212;--ok-bg:#f0f5e6;--bad:#9a3412;--bad-bg:#fbeee8}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:Georgia,'Times New Roman',serif;font-size:15px}
+  header{border-bottom:1px solid var(--line);padding:14px 22px;display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px}
+  h1{font-size:19px;margin:0;font-weight:600;letter-spacing:.02em}
+  .sub{color:var(--muted);font-size:12.5px}
+  main{max-width:1180px;margin:0 auto;padding:18px 22px 40px}
+  .grid{display:grid;grid-template-columns:400px 1fr;gap:18px}
+  @media(max-width:900px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:16px}
+  h2{font-size:14px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:6px;margin:0 0 10px}
+  textarea{width:100%;height:190px;font-family:ui-monospace,Consolas,monospace;font-size:11.5px;border:1px solid var(--line);border-radius:4px;padding:8px;background:#fdfcf9;color:var(--ink)}
+  button{background:var(--ink);color:#fff;border:0;border-radius:4px;padding:8px 14px;font-size:13.5px;cursor:pointer;font-family:inherit}
+  button.secondary{background:var(--slate-bg);color:var(--ink);border:1px solid var(--line)}
+  .row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center}
+  .badge{display:inline-block;padding:2px 9px;border-radius:20px;font-size:12px;border:1px solid var(--line);background:var(--slate-bg)}
+  .badge.amber{background:var(--amber-bg);color:var(--amber);border-color:#ecd9b8}
+  .badge.ok{background:var(--ok-bg);color:var(--ok);border-color:#d4e2bb}
+  .badge.bad{background:var(--bad-bg);color:var(--bad);border-color:#f0cfc0}
+  .num{font-variant-numeric:tabular-nums}
+  table{border-collapse:collapse;width:100%;font-size:13px}
+  th,td{border-bottom:1px solid #efe9dd;padding:5px 6px;text-align:left}
+  th{color:var(--muted);font-weight:600}
+  td.p{font-variant-numeric:tabular-nums;text-align:right}
+  canvas{width:100%;background:#fffdf8;border:1px solid var(--line);border-radius:4px}
+  .callout{background:var(--amber-bg);border:1px solid #ecd9b8;border-radius:6px;padding:12px 16px;font-size:13px;margin-top:18px}
+  .callout b{color:var(--amber)}
+  .err{background:var(--bad-bg);border:1px solid #f0cfc0;color:var(--bad);border-radius:6px;padding:10px 14px;margin-top:12px;font-size:13px;display:none}
+  input[type=search]{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:4px;font-family:inherit;font-size:13px;background:#fdfcf9}
+  .kv{display:grid;grid-template-columns:150px 1fr;gap:4px 10px;font-size:13.5px}
+  .kv dt{color:var(--muted)} .kv dd{margin:0;font-variant-numeric:tabular-nums}
+  .scroll{max-height:320px;overflow:auto}
+  footer{color:var(--muted);font-size:12px;text-align:center;padding:0 22px 26px}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>CardioAI &middot; ECG Workbench</h1><div class="sub">Clinical decision support only &mdash; not an independent medical diagnosis (FDA Jan 2026 CDS / EU MDR Rule 11).</div></div>
+  <div id="statusBadges"><span class="badge">health: &hellip;</span> <span class="badge">ecg: &hellip;</span></div>
+</header>
+<main>
+  <div class="grid">
+    <section class="card">
+      <h2>ECG payload (JSON)</h2>
+      <textarea id="payload" spellcheck="false" placeholder='{"signal": [[...]], "sampling_rate_hz": 500, "variant": "12_lead", "ecg_age_years": 52, "qrs_duration_ms": 96}'></textarea>
+      <div class="row">
+        <button id="analyzeBtn">Analyze</button>
+        <button class="secondary" id="demoBtn">Load demo payload</button>
+      </div>
+      <div class="err" id="errBox"></div>
+      <h2 style="margin-top:18px">Result summary</h2>
+      <dl class="kv" id="summaryKv"><dt>Status</dt><dd>&mdash;</dd></dl>
+      <div id="gateBadge" style="margin-top:10px"></div>
+    </section>
+    <section>
+      <div class="card">
+        <h2>Waveform</h2>
+        <canvas id="wave" height="340"></canvas>
+        <div class="sub" id="waveMeta">No signal loaded.</div>
+      </div>
+      <div class="card" style="margin-top:18px">
+        <h2>Top predictions</h2>
+        <table><thead><tr><th>Label</th><th style="text-align:right">Probability</th></tr></thead><tbody id="topPreds"><tr><td colspan="2">No results yet.</td></tr></tbody></table>
+      </div>
+      <div class="card" style="margin-top:18px">
+        <h2>All classes (150)</h2>
+        <input type="search" id="labelFilter" placeholder="Filter labels&hellip;">
+        <div class="scroll" style="margin-top:8px">
+          <table><thead><tr><th>#</th><th>Label</th><th style="text-align:right">Probability</th></tr></thead><tbody id="allPreds"></tbody></table>
+        </div>
+      </div>
+    </section>
+  </div>
+  <div class="callout">
+    <b>Known limitations.</b> 2nd-degree AV block Mobitz II is <b>not</b> in the 150-label vocabulary
+    (index 146 covers Mobitz I only). Right bundle branch block [11] overlaps heavily with incomplete
+    RBBB [18] &mdash; always cross-check QRS duration. Filtering defaults to a 50 Hz notch
+    (configurable to 60 Hz). All outputs are clinical decision support only.
+  </div>
+</main>
+<footer>CardioAI Platform &middot; CPU ONNX Runtime &middot; no patient data leaves this browser except to the local API.</footer>
+<script>
+const $ = id => document.getElementById(id);
+const LEADS12 = ['I','II','III','aVR','aVL','aVF','V1','V2','V3','V4','V5','V6'];
+let lastProbs = [], lastSignal = null, lastFs = 500;
+
+async function refreshStatus(){
+  try{
+    const h = await (await fetch('/health')).json();
+    const e = await (await fetch('/ecg/status')).json();
+    $('statusBadges').innerHTML =
+      '<span class="badge ok">health ok</span> ' +
+      '<span class="badge">registered: <span class="num">'+h.models_registered+'</span></span> ' +
+      '<span class="badge '+(h.models_loaded>0?'ok':'amber')+'">loaded runners: <span class="num">'+h.models_loaded+'</span></span> ' +
+      '<span class="badge">'+(e.labels_verified?'labels verified':'labels unverified')+'</span>';
+  }catch(err){ $('statusBadges').innerHTML = '<span class="badge bad">status unavailable</span>'; }
+}
+
+function drawWave(){
+  const cv = $('wave'), ctx = cv.getContext('2d');
+  const W = cv.clientWidth || cv.parentElement.clientWidth - 32;
+  cv.width = W; cv.height = 340;
+  ctx.fillStyle = '#fffdf8'; ctx.fillRect(0,0,W,340);
+  ctx.strokeStyle = '#f0e6d4'; ctx.lineWidth = 1;
+  for(let x=0;x<W;x+=18){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,340); ctx.stroke(); }
+  if(!lastSignal){ $('waveMeta').textContent = 'No signal loaded.'; return; }
+  const leads = lastSignal, n = leads[0].length, rowH = 340 / leads.length;
+  for(let li=0; li<leads.length; li++){
+    ctx.strokeStyle = '#efe3cc';
+    ctx.beginPath(); ctx.moveTo(0, li*rowH); ctx.lineTo(W, li*rowH); ctx.stroke();
+    let lo=Infinity, hi=-Infinity;
+    for(const v of leads[li]){ if(v<lo)lo=v; if(v>hi)hi=v; }
+    const mid = li*rowH + rowH/2, amp = (rowH/2 - 6) / Math.max(Math.abs(lo), Math.abs(hi), 1e-9);
+    ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.1; ctx.beginPath();
+    for(let i=0;i<n;i++){ const x = i/(n-1)*W, y = mid - leads[li][i]*amp; i?ctx.lineTo(x,y):ctx.moveTo(x,y); }
+    ctx.stroke();
+    ctx.fillStyle = '#6b7280'; ctx.font = '11px Georgia';
+    ctx.fillText(LEADS12[li] || ('L'+(li+1)), 6, li*rowH + 14);
+  }
+  $('waveMeta').textContent = leads.length + '-lead · ' + lastFs + ' Hz · ' + n + ' samples · vertical scale auto (mV units as supplied)';
+}
+
+function demoPayload(){
+  const fs = 500, n = 5000, t = Array.from({length:n}, (_,i)=>i/fs);
+  const beat = t.map(x=>{ const p = x % 0.857;
+    return Math.exp(-Math.pow(p-0.16,2)/0.0008) - 0.25*Math.exp(-Math.pow(p-0.10,2)/0.0004)
+         + 0.35*Math.exp(-Math.pow(p-0.32,2)/0.003) + 0.05*Math.sin(2*Math.PI*x); });
+  const signal = LEADS12.map((_,i)=>beat.map(v=>+(v*(1+0.03*i)).toFixed(4)));
+  return {signal, sampling_rate_hz: fs, variant: '12_lead', ecg_age_years: 54, qrs_duration_ms: 96};
+}
+
+function showResult(r){
+  lastProbs = r.probabilities ? Object.entries(r.probabilities).map(([k,v])=>({k,v}))
+              : Object.entries(r.raw_scores || {}).map(([k,v])=>({k:'index '+k, v}));
+  lastProbs.sort((a,b)=>b.v-a.v);
+  const gate = r.gate_warning_code;
+  const gateHtml = gate === 'CLBBB_AGE_BIAS_LOCK'
+      ? '<span class="badge bad">CLBBB_AGE_BIAS_LOCK — ECG age suppressed (threshold 0.3)</span>'
+      : gate ? '<span class="badge amber">'+gate+'</span>'
+      : '<span class="badge ok">CLBBB gate: passed</span>';
+  $('gateBadge').innerHTML = gateHtml;
+  const kv = [
+    ['Status', r.status || '—'],
+    ['Signal quality', r.signal_quality==null ? 'unavailable' : r.signal_quality.toFixed(3) + (r.low_signal_quality ? ' (low)' : '')],
+    ['QTc (ms)', r.qtc_ms==null ? 'not measured' : r.qtc_ms.toFixed(1)],
+    ['HRV status', r.hrv_status || '—'],
+    ['ECG age display', r.ecg_age_display==null ? (r.ecg_age_suppressed ? 'suppressed' : '—') : r.ecg_age_display],
+    ['Labels verified', String(r.labels_verified)],
+    ['Warnings', (r.warnings||[]).join('; ') || 'none']
+  ];
+  $('summaryKv').innerHTML = kv.map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('');
+  $('topPreds').innerHTML = lastProbs.slice(0,10).map(p=>'<tr><td>'+p.k+'</td><td class="p">'+p.v.toFixed(4)+'</td></tr>').join('');
+  renderAll($('labelFilter').value);
+  refreshStatus();
+}
+function renderAll(f){
+  const q = (f||'').toLowerCase();
+  $('allPreds').innerHTML = lastProbs.filter(p=>!q || p.k.toLowerCase().includes(q))
+    .map((p,i)=>'<tr><td>'+(i+1)+'</td><td>'+p.k+'</td><td class="p">'+p.v.toFixed(4)+'</td></tr>').join('');
+}
+$('labelFilter').addEventListener('input', e=>renderAll(e.target.value));
+$('demoBtn').addEventListener('click', ()=>{
+  const p = demoPayload(); $('payload').value = JSON.stringify(p);
+  lastSignal = p.signal; lastFs = p.sampling_rate_hz; drawWave();
+});
+$('analyzeBtn').addEventListener('click', async ()=>{
+  $('errBox').style.display = 'none';
+  let payload;
+  try{ payload = JSON.parse($('payload').value); }
+  catch(e){ $('errBox').textContent = 'Invalid JSON: ' + e.message; $('errBox').style.display='block'; return; }
+  if(Array.isArray(payload.signal)){ lastSignal = payload.signal; lastFs = payload.sampling_rate_hz || 500; drawWave(); }
+  const res = await fetch('/ecg/analyze', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
+  const body = await res.json().catch(()=>({}));
+  if(res.status === 422){
+    $('errBox').textContent = 'Validation error (422): ' + (body.message || 'invalid payload');
+    $('errBox').style.display = 'block'; return;
+  }
+  if(!res.ok){ $('errBox').textContent = 'Request failed (' + res.status + ')'; $('errBox').style.display='block'; return; }
+  showResult(body);
+});
+window.addEventListener('resize', drawWave);
+refreshStatus(); drawWave();
+</script>
+</body>
+</html>

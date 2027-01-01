@@ -225,5 +225,176 @@
     "hrv_min_duration_seconds": 120,
     "hrv_preferred_duration_seconds": 300,
     "clinical_disclaimer": "Clinical decision support only -- not an independent medical diagnosis."
+  },
+  "validation_ptbxl": {
+    "dataset": "PTB-XL v1.0.3",
+    "strat_fold": [
+      9,
+      10
+    ],
+    "n": 4381,
+    "validated_by_human": "4381/4381",
+    "notch_hz": 50.0,
+    "label_mode": "present",
+    "per_class": {
+      "AFIB": {
+        "n": 303,
+        "filt_auroc": 0.9863,
+        "filt_ap": 0.9075,
+        "unfilt_auroc": 0.9854,
+        "unfilt_ap": 0.9147,
+        "diff": 0.0008,
+        "diff_ci95": [
+          -0.0016,
+          0.0034
+        ]
+      },
+      "CRBBB": {
+        "n": 109,
+        "filt_auroc": 0.9844,
+        "filt_ap": 0.4209,
+        "unfilt_auroc": 0.988,
+        "unfilt_ap": 0.4842,
+        "diff": -0.0036,
+        "diff_ci95": [
+          -0.0051,
+          -0.0021
+        ]
+      },
+      "IRBBB": {
+        "n": 224,
+        "filt_auroc": 0.9513,
+        "filt_ap": 0.6007,
+        "unfilt_auroc": 0.9475,
+        "unfilt_ap": 0.5768,
+        "diff": 0.0036,
+        "diff_ci95": [
+          -0.0015,
+          0.0089
+        ]
+      },
+      "CLBBB": {
+        "n": 108,
+        "filt_auroc": 0.9903,
+        "filt_ap": 0.9059,
+        "unfilt_auroc": 0.9924,
+        "unfilt_ap": 0.9267,
+        "diff": -0.0021,
+        "diff_ci95": [
+          -0.0047,
+          -0.0005
+        ],
+        "fold10_filt_auroc": 0.9974
+      },
+      "LAFB": {
+        "n": 325,
+        "filt_auroc": 0.9748,
+        "filt_ap": 0.7395,
+        "unfilt_auroc": 0.9693,
+        "unfilt_ap": 0.7276,
+        "diff": 0.0055,
+        "diff_ci95": [
+          0.0024,
+          0.0091
+        ]
+      },
+      "ILBBB": {
+        "n": 15,
+        "small_n": true,
+        "filt_auroc": 0.9003,
+        "filt_ap": 0.1109,
+        "unfilt_auroc": 0.9095,
+        "unfilt_ap": 0.1327
+      },
+      "LPFB": {
+        "n": 36,
+        "small_n": true,
+        "filt_auroc": 0.9045,
+        "filt_ap": 0.2845,
+        "unfilt_auroc": 0.8731,
+        "unfilt_ap": 0.2866,
+        "diff": 0.0309,
+        "diff_ci95": [
+          -0.0057,
+          0.0758
+        ]
+      },
+      "1AVB": {
+        "n": 159,
+        "filt_auroc": 0.9318,
+        "filt_ap": 0.3529,
+        "unfilt_auroc": 0.9125,
+        "unfilt_ap": 0.3365,
+        "diff": 0.0191,
+        "diff_ci95": [
+          0.0078,
+          0.0299
+        ]
+      },
+      "3AVB": {
+        "n": 4,
+        "anecdotal_only": true,
+        "filt_auroc": 0.9964,
+        "filt_ap": 0.3324,
+        "unfilt_auroc": 0.9983,
+        "unfilt_ap": 0.5317
+      }
+    },
+    "diff_method": "paired bootstrap delta CI95, 1000 resamples",
+    "clbbb_gate_calibration": {
+      "fold9_threshold_95pct_sensitivity": 0.3682,
+      "fold10_at_threshold": {
+        "TP": 53,
+        "FN": 1,
+        "TN": 2082,
+        "FP": 62,
+        "sens": 0.9815,
+        "spec": 0.9711,
+        "ppv": 0.4609
+      },
+      "deployed_default_threshold": 0.3,
+      "folds9_10_at_0.3": {
+        "TP": 105,
+        "FN": 3,
+        "TN": 4131,
+        "FP": 142,
+        "sens": 0.9722,
+        "spec": 0.9668,
+        "ppv": 0.4251
+      },
+      "positives_below_0.5": [
+        {
+          "ecg_id": 287,
+          "note": "RBBB report contradiction"
+        },
+        {
+          "ecg_id": 20224,
+          "note": "IVCD report contradiction"
+        },
+        {
+          "ecg_id": 8092,
+          "note": "AF + RVR"
+        },
+        {
+          "ecg_id": 7304,
+          "note": "VT, caught at 0.3"
+        }
+      ],
+      "expected_conservative_mimics": [
+        "LAFB",
+        "PACE",
+        "LVH",
+        "ASMI",
+        "ISC_",
+        "IVCD",
+        "ILBBB"
+      ]
+    },
+    "known_limitations": [
+      "2ND DEGREE AV BLOCK MOBITZ II is NOT present in the 150-label vocabulary ([146] covers Mobitz I only; [118]/[134] are SA blocks).",
+      "[11] RIGHT BUNDLE BRANCH BLOCK overlaps heavily with IRBBB (160/244 = 65.6% of CRBBB false positives at p>=0.5 in PTB-XL folds 9+10 are IRBBB); always cross-check with QRS duration and [18] INCOMPLETE RIGHT BUNDLE BRANCH BLOCK.",
+      "Filtering remains default (notch_hz=50.0, configurable to 60.0 for 60 Hz mains regions).",
+      "Clinical decision support only (FDA Jan 2026 CDS guidance; EU MDR Rule 11) - not an independent diagnosis. Small-n classes (ILBBB n=15, 3AVB n=4) are unstable/anecdotal."
+    ]
   }
 }

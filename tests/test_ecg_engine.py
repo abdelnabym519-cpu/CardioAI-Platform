@@ -356,3 +356,28 @@ def test_export_script_constants():
     from pathlib import Path as _P
     src = _P("scripts/export_ecgfounder_onnx.py").read_text(encoding="utf-8")
     assert "dynamo=False" in src and "weights_only=True" in src
+
+
+# ---------- PR #5 threshold calibration ----------
+def test_clbbb_threshold_default_03_lock_at_035():
+    import inspect
+
+    from engines.ecg.clbbb_gate import apply_gate as gate_fn
+    from engines.ecg.service import ECGService as svc_cls
+
+    assert inspect.signature(gate_fn).parameters["clbbb_threshold"].default == 0.3
+    assert inspect.signature(svc_cls.analyze).parameters["clbbb_threshold"].default == 0.3
+    g = apply_gate(ecg_age_years=40.0, clbbb_prob=0.35, clbbb_label_index=20)
+    assert g.warning_code == "CLBBB_AGE_BIAS_LOCK" and g.ecg_age_display is None
+
+
+def test_clbbb_threshold_025_not_locked_normal_qrs():
+    g = apply_gate(ecg_age_years=40.0, clbbb_prob=0.25, qrs_duration_ms=90.0,
+                   clbbb_label_index=20)
+    assert g.warning_code is None and g.ecg_age_display == 40.0
+
+
+def test_clbbb_threshold_custom_override_05():
+    g = apply_gate(ecg_age_years=40.0, clbbb_prob=0.35, clbbb_threshold=0.5,
+                   clbbb_label_index=20)
+    assert g.warning_code is None and g.ecg_age_display == 40.0

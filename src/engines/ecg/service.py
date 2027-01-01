@@ -77,6 +77,10 @@ class ECGService:
             )
         return self._runners[variant]
 
+    def loaded_count(self) -> int:
+        """Number of variant runners with a live ONNX session."""
+        return sum(1 for r in self._runners.values() if bool(getattr(r, "is_loaded", False)))
+
     def status(self) -> dict[str, Any]:
         manifest = load_manifest(self._manifest_path)
         labels = manifest.get("label_indices", {})
@@ -100,7 +104,7 @@ class ECGService:
         variant: str = "12_lead",
         ecg_age_years: float | None = None,
         qrs_duration_ms: float | None = None,
-        clbbb_threshold: float = 0.5,
+        clbbb_threshold: float = 0.3,  # calibrated PTB-XL folds 9+10 (see manifest)
         config: PreprocessConfig | None = None,
     ) -> dict[str, Any]:
         arr_in = np.asarray(signal)

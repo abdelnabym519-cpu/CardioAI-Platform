@@ -69,3 +69,18 @@ def _tracked_weight_offenders(root) -> list[str]:
 def test_no_weight_files_committed():
     # Git-tracked files only: gitignored local weights must not fail local pytest.
     assert _tracked_weight_offenders(ROOT) == []
+
+
+def test_manifest_ptbxl_validation_block():
+    m = _load()
+    v = m["validation_ptbxl"]
+    assert v["dataset"] == "PTB-XL v1.0.3"
+    assert v["strat_fold"] == [9, 10] and v["n"] == 4381
+    assert v["per_class"]["AFIB"]["filt_auroc"] == 0.9863
+    assert v["per_class"]["CLBBB"]["diff_ci95"] == [-0.0047, -0.0005]
+    assert v["per_class"]["3AVB"]["anecdotal_only"] is True
+    cal = v["clbbb_gate_calibration"]
+    assert cal["deployed_default_threshold"] == 0.3
+    assert cal["folds9_10_at_0.3"]["sens"] == 0.9722
+    assert any("MOBITZ II" in s for s in v["known_limitations"])
+    assert any("65.6%" in s for s in v["known_limitations"])
