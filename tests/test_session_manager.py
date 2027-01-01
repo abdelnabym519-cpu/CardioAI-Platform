@@ -116,3 +116,55 @@ def test_runtime_unload_endpoint(monkeypatch):
     assert fake.unloaded is True
     h = client.get("/health").json()
     assert h["models_registered"] == 2 and h["max_loaded_sessions"] >= 1
+
+
+def test_ecg_service_eviction_under_max_1_via_api(monkeypatch):
+    """Regression: max=1 must evict 12_lead when 1_lead loads; unload reports keys."""
+    import numpy as np
+    from fastapi.testclient import TestClient
+
+    import cardioai.api.app as appmod
+    from engines.ecg.service import ECGService
+
+    monkeypatch.setenv("CARDIOAI_MAX_LOADED_SESSIONS", "1")
+    manager = SessionManager()  # reads env -> max 1
+    assert manager.max_loaded_sessions == 1
+
+    class LiveFake(FakeRunner):
+        def predict(self, tensor):
+            self._loaded = True
+            return np.zeros((1, 150), dtype=np.float32)
+
+    svc = ECGService(session_manager=manager)
+    fake12 = LiveFake("12")
+    svc._runners["12_lead"] = fake12
+    manager.register("ecg:12_lead", fake12)
+    monkeypatch.setattr(appmod, "get_ecg_service", lambda: svc)
+    client = TestClient(appmod.create_app())
+
+    import neurokit2 as nk
+
+    base = np.asarray(nk.ecg_simulate(duration=10, sampling_rate=500, random_state=1), dtype=float)
+    sig12 = np.tile(base, (12, 1))
+    sig1 = np.tile(base, (1, 1))
+
+    r = client.post("/ecg/analyze", json={
+        "signal": sig12.tolist(), "sampling_rate_hz": 500, "variant": "12_lead"})
+    assert r.status_code == 200
+    assert client.get("/health").json()["models_loaded"] == 1
+
+    fake1 = LiveFake("1")
+    svc._runners["1_lead"] = fake1
+    manager.register("ecg:1_lead", fake1)  # what _get_runner does for built runners
+    r = client.post("/ecg/analyze", json={
+        "signal": sig1.tolist(), "sampling_rate_hz": 500, "variant": "1_lead"})
+    assert r.status_code == 200
+    health = client.get("/health").json()
+    assert health["models_loaded"] == 1 and health["max_loaded_sessions"] == 1
+    assert fake12.unloaded is True  # evicted -> unload() hook fired
+
+    r = client.post("/runtime/unload")
+    body = r.json()
+    assert body["models_loaded"] == 0
+    assert body["released"], "released must be non-empty after a load"
+    assert "ecg:1_lead" in body["released"]
