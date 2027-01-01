@@ -40,32 +40,42 @@ def load_manifest(path: Path = DEFAULT_MANIFEST) -> dict[str, Any]:
 
 
 def _sigmoid(x: np.ndarray) -> np.ndarray:
-    return cast(np.ndarray, 1.0 / (1.0 + np.exp(-x)))
+    """Numerically stable sigmoid (no overflow for large negative logits)."""
+    x = np.asarray(x, dtype=np.float64)
+    out = np.empty_like(x)
+    pos = x >= 0
+    out[pos] = 1.0 / (1.0 + np.exp(-x[pos]))
+    exp_x = np.exp(x[~pos])
+    out[~pos] = exp_x / (1.0 + exp_x)
+    return out
 
 
 class ECGService:
     def __init__(
         self,
         runner: RunnerProtocol | None = None,
+        *,
+        variant: str = "12_lead",
         manifest_path: Path = DEFAULT_MANIFEST,
         model_dir: Path = DEFAULT_MODEL_DIR,
-    ) -> None:
+    ) -> None:  # noqa: E501
         self._manifest_path = Path(manifest_path)
         self._model_dir = Path(model_dir)
-        self._runner: RunnerProtocol | None = runner  # lazy-built on first use
+        self._runners: dict[str, RunnerProtocol] = {}
+        if runner is not None:
+            self._runners[variant] = runner
 
     def _get_runner(self, variant: str) -> RunnerProtocol:
-        if self._runner is None:
+        if variant not in self._runners:
             manifest = load_manifest(self._manifest_path)
             fname = manifest["variants"][variant]["onnx_file"]
-            built: RunnerProtocol = ECGFounderRunner(
+            self._runners[variant] = ECGFounderRunner(
                 self._model_dir / fname,
                 manifest_path=self._manifest_path,
                 variant=variant,
                 require_sha256=True,
             )
-            self._runner = built
-        return self._runner
+        return self._runners[variant]
 
     def status(self) -> dict[str, Any]:
         manifest = load_manifest(self._manifest_path)
@@ -76,7 +86,9 @@ class ECGService:
             "model_version": manifest.get("schema_version"),
             "labels_verified": labels.get("clbbb") is not None,
             "variants": sorted(manifest.get("variants", {}).keys()),
-            "runner_loaded": bool(getattr(self._runner, "is_loaded", False)),
+            "runner_loaded": any(
+                bool(getattr(r, "is_loaded", False)) for r in self._runners.values()
+            ),
             "clinical_disclaimer": CLINICAL_DISCLAIMER,
         }
 
@@ -91,8 +103,22 @@ class ECGService:
         clbbb_threshold: float = 0.5,
         config: PreprocessConfig | None = None,
     ) -> dict[str, Any]:
+        arr_in = np.asarray(signal)
+        if arr_in.ndim != 2:
+            raise ValueError(f"signal must be 2D (n_leads, n_samples), got shape {arr_in.shape}")
+        expected_leads = 12 if variant == "12_lead" else 1
+        if arr_in.shape[0] != expected_leads:
+            raise ValueError(
+                f"variant {variant!r} requires {expected_leads} lead(s), got {arr_in.shape[0]}"
+            )
         manifest = load_manifest(self._manifest_path)
-        labels_verified = manifest.get("label_indices", {}).get("clbbb") is not None
+        label_block = manifest.get("label_indices", {})
+        label_names = label_block.get("labels_150")
+        labels_verified = (
+            label_block.get("clbbb") is not None
+            and isinstance(label_names, list)
+            and len(label_names) == 150
+        )
         pre = preprocess(signal, sampling_rate_hz, config)
         warnings: list[str] = list(pre.warnings)
 
@@ -110,9 +136,12 @@ class ECGService:
             logits = np.asarray(self._get_runner(variant).predict(pre.model_tensor)).ravel()
             probs = _sigmoid(logits.astype(np.float64))
             if labels_verified:
-                # A verified ordering table would live here; until then this
-                # branch is unreachable because manifest indices stay null.
-                result["probabilities"] = {str(i): float(p) for i, p in enumerate(probs)}
+                names = cast(list[str], label_names)
+                result["probabilities"] = {
+                    name: float(p) for name, p in zip(names, probs, strict=True)
+                }
+                clbbb_idx = int(label_block["clbbb"])
+                clbbb_prob = float(probs[clbbb_idx])
             else:
                 result["raw_scores"] = {str(i): float(p) for i, p in enumerate(probs)}
                 result["raw_logits"] = {str(i): float(v) for i, v in enumerate(logits)}

@@ -189,11 +189,14 @@ def test_service_end_to_end_mock():
     x = nk.ecg_simulate(duration=10, sampling_rate=500, random_state=1)
     sig = np.tile(np.asarray(x, dtype=float), (12, 1))
     out = svc.analyze(sig, 500.0, ecg_age_years=50.0)
-    assert out["labels_verified"] is False
-    assert "raw_scores" in out and len(out["raw_scores"]) == 150
+    # Labels now verified vs upstream tasks.txt: named probabilities, and the
+    # mock runner's 0.5 CLBBB probability trips the >=0.5 lock threshold.
+    assert out["labels_verified"] is True
+    assert len(out["probabilities"]) == 150
+    assert "LEFT BUNDLE BRANCH BLOCK" in out["probabilities"]
     assert "Clinical decision support only" in out["clinical_disclaimer"]
-    assert out["ecg_age_display"] is None  # fail-closed (index unverified)
-    assert "CLBBB_INDEX_UNVERIFIED" in out["warnings"]
+    assert out["ecg_age_display"] is None
+    assert "CLBBB_AGE_BIAS_LOCK" in out["warnings"]
     assert out["hrv_status"] == "insufficient_duration_for_hrv"
 
 
@@ -213,10 +216,10 @@ def test_api_ecg_endpoints(monkeypatch):
     )
     assert r.status_code == 200
     body = r.json()
-    assert body["labels_verified"] is False
+    assert body["labels_verified"] is True
     assert "clinical_disclaimer" in body
     s = client.get("/ecg/status")
-    assert s.status_code == 200 and s.json()["labels_verified"] is False
+    assert s.status_code == 200 and s.json()["labels_verified"] is True
     # backward compatibility
     assert client.get("/health").status_code == 200
     assert client.get("/catalog").status_code == 200
@@ -229,3 +232,127 @@ def test_hrv_computed_long_high_rate():
     f = analyze_features(np.asarray(x, dtype=float), 500.0, 130.0)
     assert f.hrv_status == "computed"
     assert f.low_signal_quality in (True, False)  # flag present either way
+
+
+# ---------- PR #4 regression tests ----------
+def test_quality_aggregates_full_array():
+    from engines.ecg.features_nk_hrv import _aggregate_quality
+
+    arr = np.array([1.11022e-16] + [0.9] * 99)
+    # element [0] would be ~0 (the old bug); median over array is 0.9
+    assert _aggregate_quality(arr) == 0.9
+    assert _aggregate_quality(np.array([np.nan, np.inf])) is None
+
+
+def test_qtc_computed_on_neurokit_03():
+    import neurokit2 as nk
+
+    x = nk.ecg_simulate(duration=10, sampling_rate=500, random_state=1)
+    f = analyze_features(np.asarray(x, dtype=float), 500.0, 10.0)
+    assert f.qtc_ms is not None and 200.0 < f.qtc_ms < 700.0
+    assert not any(w.startswith("qtc_computation_failed") for w in f.warnings)
+
+
+def test_sigmoid_stable_extremes():
+    from engines.ecg.service import _sigmoid
+
+    out = _sigmoid(np.array([-1000.0, 0.0, 1000.0]))
+    assert out[0] == 0.0 and out[1] == 0.5 and out[2] == 1.0
+    assert np.all(np.isfinite(out))
+
+
+def test_service_variant_lead_mismatch():
+    svc = ECGService(runner=_FakeRunner())
+    with pytest.raises(ValueError):
+        svc.analyze(_sig(1), 500.0, variant="12_lead")
+    with pytest.raises(ValueError):
+        svc.analyze(_sig(12), 500.0, variant="1_lead")
+
+
+def test_service_per_variant_cache():
+    calls = []
+
+    class R:
+        is_loaded = True
+
+        def __init__(self, tag):
+            self.tag = tag
+
+        def predict(self, tensor):
+            calls.append(self.tag)
+            return np.zeros((1, 150), dtype=np.float32)
+
+    svc = ECGService()
+    svc._runners["12_lead"] = R("12")
+    svc._runners["1_lead"] = R("1")
+    svc.analyze(_sig(12), 500.0, variant="12_lead")
+    svc.analyze(_sig(1), 500.0, variant="1_lead")
+    assert calls == ["12", "1"]
+
+
+def test_api_analyze_validation_errors(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    import cardioai.api.app as appmod
+
+    monkeypatch.setattr(appmod, "get_ecg_service", lambda: ECGService(runner=_FakeRunner()))
+    client = TestClient(appmod.create_app(), raise_server_exceptions=False)
+    r = client.post("/ecg/analyze", json={"sampling_rate_hz": 500})
+    assert r.status_code == 422
+    r = client.post("/ecg/analyze", json={"signal": [0.0] * 5000, "sampling_rate_hz": 500})
+    assert r.status_code == 422  # 1D input rejected, not 500
+    r = client.post(
+        "/ecg/analyze",
+        json={"signal": [[0.0] * 5000], "sampling_rate_hz": 500, "variant": "12_lead"},
+    )
+    assert r.status_code == 422  # 1 lead vs 12_lead variant
+
+
+def test_mimic_iv_lead_swap():
+    tsec = np.arange(5000) / 500.0
+    x = np.zeros((12, 5000))
+    x[4, :] = np.sin(2 * np.pi * 5 * tsec)  # aVL slot (HEEDB order), amp 1
+    x[5, :] = 3.0 * np.sin(2 * np.pi * 5 * tsec)  # aVF slot, amp 3
+    out = preprocess(x, 500.0, PreprocessConfig(lead_order="mimic_iv_ecg"))
+    # after swap, channel 4 carries former channel-5 content (larger amplitude)
+    amp4 = float(np.max(np.abs(out.cleaned_signal[4][500:4500])))
+    amp5 = float(np.max(np.abs(out.cleaned_signal[5][500:4500])))
+    assert amp4 > 2.0 * amp5
+
+
+def test_medfilt_short_and_even_signals():
+    for n in (101, 100, 250):
+        out = preprocess(_sig(1, seconds=n / 500.0, fs=500.0), 500.0)
+        assert out.model_tensor.shape == (1, 1, 5000)
+
+
+def test_resample_isclose_fs():
+    from engines.ecg.preprocess import _resample_to
+
+    x = _sig(2)
+    out = _resample_to(x, 500.000001, 500, 5000)
+    assert out.shape == (2, 5000)
+
+
+def test_export_script_constants():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "export_ecgfounder_onnx", "scripts/export_ecgfounder_onnx.py"
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    c = mod.NET1D_CONSTANTS
+    assert c == {
+        "base_filters": 64,
+        "ratio": 1,
+        "filter_list": [64, 160, 160, 400, 400, 1024, 1024],
+        "m_blocks_list": [2, 2, 2, 3, 3, 4, 4],
+        "kernel_size": 16,
+        "stride": 2,
+        "groups_width": 16,
+        "n_classes": 150,
+    }
+    from pathlib import Path as _P
+    src = _P("scripts/export_ecgfounder_onnx.py").read_text(encoding="utf-8")
+    assert "dynamo=False" in src and "weights_only=True" in src

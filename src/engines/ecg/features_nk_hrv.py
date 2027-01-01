@@ -51,13 +51,30 @@ def _first_float(v: Any) -> float | None:
         return None
 
 
+def _aggregate_quality(values: Any) -> float | None:
+    """Aggregate full per-sample quality array via nanmedian (documented choice).
+
+    nk.ecg_quality returns one value per sample; taking element [0] is wrong
+    (verified: first sample ~1e-16 on clean signals). nanmedian is robust to
+    transient artifacts. Returns None only when no finite values exist.
+    """
+    try:
+        arr = np.asarray(values, dtype=float).ravel()
+    except (TypeError, ValueError):
+        return None
+    finite = arr[np.isfinite(arr)]
+    if finite.size == 0:
+        return None
+    return float(np.nanmedian(finite))
+
+
 def _quality(cleaned: np.ndarray, fs: float, rpeaks: np.ndarray | None) -> float | None:
     import neurokit2 as nk
 
     for method in ("averageQRS", "templatematch"):
         try:
             q = nk.ecg_quality(cleaned, rpeaks=rpeaks, sampling_rate=int(fs), method=method)
-            val = _first_float(q)
+            val = _aggregate_quality(q)
             if val is not None:
                 return val
         except Exception:  # noqa: BLE001 - defensive across nk versions
@@ -65,20 +82,57 @@ def _quality(cleaned: np.ndarray, fs: float, rpeaks: np.ndarray | None) -> float
     return None
 
 
-def _qtc_ms(cleaned: np.ndarray, fs: float, rpeaks: np.ndarray | None) -> float | None:
+def _qtc_ms(
+    cleaned: np.ndarray,
+    fs: float,
+    rpeaks: np.ndarray | None,
+    warnings: list[str] | None = None,
+) -> float | None:
+    """Baseline QTc (Fridericia) from median QT and median RR, computed directly.
+
+    nk.ecg_intervalrelated raises on neurokit2 0.3.0 without an ECG_Rate
+    column, so QT is taken directly from delineate peaks:
+    QT_i = (ECG_T_Offsets - ECG_R_Onsets)/fs; QTc = QT / RR^(1/3) (Fridericia),
+    using medians, returned in ms. Failures append a warning (never silent).
+    """
     import neurokit2 as nk
+
+    def _warn(msg: str) -> None:
+        if warnings is not None:
+            warnings.append(f"qtc_computation_failed:{msg}")
 
     try:
         waves, _info = nk.ecg_delineate(cleaned, rpeaks=rpeaks, sampling_rate=int(fs), method="dwt")
-        related = nk.ecg_intervalrelated(waves, sampling_rate=int(fs))
-        for col in ("QTc_T269", "QTc_T219", "QTc"):
-            if col in related:
-                val = _first_float(related[col])
-                if val is not None:
-                    return val
-    except Exception:  # noqa: BLE001
+        # ecg_delineate returns sample-indexed arrays: event positions are the
+        # indices where values are nonzero. Pair i-th R onset with i-th T offset.
+        t_off = np.asarray(waves["ECG_T_Offsets"], dtype=float)
+        r_on = np.asarray(waves["ECG_R_Onsets"], dtype=float)
+        t_pos = np.flatnonzero(t_off > 0)
+        r_pos = np.flatnonzero(r_on > 0)
+        n_pairs = min(len(t_pos), len(r_pos))
+        if n_pairs == 0:
+            _warn("no_valid_T_offset_onset_pairs")
+            return None
+        qt_samples = t_pos[:n_pairs].astype(float) - r_pos[:n_pairs].astype(float)
+        qt_samples = qt_samples[qt_samples > 0]
+        if qt_samples.size == 0:
+            _warn("no_valid_T_offset_onset_pairs")
+            return None
+        qt_s = float(np.median(qt_samples) / fs)
+        rr_s: float | None = None
+        if rpeaks is not None and len(rpeaks) >= 2:
+            rr = np.diff(np.asarray(rpeaks, dtype=float)) / fs
+            rr = rr[rr > 0]
+            if rr.size:
+                rr_s = float(np.median(rr))
+        if rr_s is None or rr_s <= 0:
+            _warn("no_RR_interval")
+            return None
+        qtc_ms = (qt_s / (rr_s ** (1.0 / 3.0))) * 1000.0
+        return float(qtc_ms) if np.isfinite(qtc_ms) else None
+    except Exception as exc:  # noqa: BLE001
+        _warn(type(exc).__name__)
         return None
-    return None
 
 
 def analyze_features(
@@ -103,7 +157,7 @@ def analyze_features(
     if low_q:
         warnings.append("low_signal_quality")
 
-    qtc = _qtc_ms(cleaned, fs, rpeaks)
+    qtc = _qtc_ms(cleaned, fs, rpeaks, warnings)
 
     metrics: dict[str, float] = {}
     if fs < HRV_MIN_FS_HZ:

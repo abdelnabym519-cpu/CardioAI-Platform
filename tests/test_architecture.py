@@ -24,9 +24,29 @@ def test_domain_has_no_framework_or_io_imports():
             assert not any(imp == b or imp.startswith(b + ".") for b in banned), f"{f}: {imp}"
 
 
+
+def _tracked_weight_offenders(root) -> list[str]:
+    import subprocess
+
+    suffixes = {".onnx", ".pt", ".pth", ".ckpt", ".bin"}
+    try:
+        out = subprocess.run(
+            ["git", "ls-files"], cwd=root, capture_output=True, text=True, timeout=30
+        )
+        if out.returncode == 0 and out.stdout.strip():
+            return [f for f in out.stdout.splitlines() if Path(f).suffix.lower() in suffixes]
+    except Exception:  # noqa: BLE001 - git unavailable: fall back to disk scan
+        pass
+    return [
+        str(f.relative_to(root))
+        for f in root.rglob("*")
+        if f.is_file()
+        and f.suffix.lower() in suffixes
+        and ".git" not in f.parts
+        and ".venv" not in f.parts
+    ]
+
 def test_no_onnx_files_in_repo():
     root = SRC.parents[2] if (SRC.parents[2] / "pyproject.toml").exists() else SRC.parents[1]
-    offenders = [
-        f for f in root.rglob("*.onnx") if ".venv" not in f.parts and ".git" not in f.parts
-    ]
-    assert not offenders, f"model weights must never be committed (Phase 00): {offenders}"
+    offenders = _tracked_weight_offenders(root)
+    assert not offenders, f"model weights must never be committed: {offenders}"
