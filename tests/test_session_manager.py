@@ -93,7 +93,7 @@ def test_platform_products_endpoint(monkeypatch):
         "monitor",
     ]
     active = [p["id"] for p in products if p["status"] == "active"]
-    assert active == ["ecg", "echo", "sound"]  # echo PR#9, sound PR#10
+    assert active == ["ecg", "echo", "sound", "ct"]  # echo PR#9, sound PR#10, ct PR#11
     valve = next(p for p in products if p["id"] == "valve")
     assert valve["depends_on"] == ["echo"]
     assert all("loaded_sessions" in p for p in products)
