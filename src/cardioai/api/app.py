@@ -14,7 +14,7 @@ from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from .. import __version__
-from ..domain.catalog import CATALOG, catalog_summary
+from ..domain.catalog import CATALOG, PLATFORM_PRODUCTS, catalog_summary
 from ..exceptions import CardioAIError
 from ..logging_config import configure_logging
 
@@ -74,6 +74,7 @@ def create_app() -> FastAPI:
             "version": __version__,
             "models_registered": _models_registered_count(),
             "models_loaded": get_ecg_service().loaded_count(),
+            "max_loaded_sessions": get_ecg_service()._session_manager.max_loaded_sessions,
             "note": "Registered = entries in models/registry.json; loaded = live ONNX sessions",
         }
 
@@ -84,6 +85,26 @@ def create_app() -> FastAPI:
             "total_target_functions": sum(len(v) for v in CATALOG.values()),
             "status": "target-only — not implemented, not clinically validated",
             "functions": {p.value: list(fns) for p, fns in CATALOG.items()},
+        }
+
+    @app.get("/platform/products")
+    def platform_products() -> dict[str, Any]:
+        svc = get_ecg_service()
+        products = []
+        for prod in PLATFORM_PRODUCTS:
+            item = dict(prod)
+            item["loaded_sessions"] = svc.loaded_count() if prod["id"] == "ecg" else 0
+            products.append(item)
+        return {"products": products}
+
+    @app.post("/runtime/unload")
+    def runtime_unload() -> dict[str, Any]:
+        svc = get_ecg_service()
+        released = svc.unload_all()
+        return {
+            "released": released,
+            "models_loaded": svc.loaded_count(),
+            "max_loaded_sessions": svc._session_manager.max_loaded_sessions,
         }
 
     @app.get("/ecg/status")

@@ -115,3 +115,65 @@ def all_function_ids() -> tuple[str, ...]:
 
 def catalog_summary() -> dict[str, int]:
     return {p.value: len(fns) for p, fns in CATALOG.items()}
+
+
+# Platform-level product foundation (PR #7). `ecg` is the active engine;
+# the other seven are planned pending model-candidate audit (no outputs).
+PLATFORM_PRODUCTS: tuple[dict[str, object], ...] = (
+    {
+        "id": "ecg",
+        "name": "Cardio ECG",
+        "modality": "12-lead ECG",
+        "status": "active",
+        "depends_on": [],
+    },
+    {
+        "id": "echo",
+        "name": "Cardio Echo",
+        "modality": "Echocardiography",
+        "status": "planned_audit_pending",
+        "depends_on": [],
+    },
+    {
+        "id": "sound",
+        "name": "Cardio Sounds",
+        "modality": "Heart sounds & monitoring",
+        "status": "planned_audit_pending",
+        "depends_on": [],
+    },
+    {
+        "id": "ct",
+        "name": "Cardio CT",
+        "modality": "Cardiac CT",
+        "status": "planned_audit_pending",
+        "depends_on": [],
+    },
+    {
+        "id": "mri",
+        "name": "Cardio MRI",
+        "modality": "Cardiac MRI",
+        "status": "planned_audit_pending",
+        "depends_on": [],
+    },
+    {
+        "id": "valve",
+        "name": "Cardio Valves",
+        "modality": "Valvular assessment",
+        "status": "planned_audit_pending",
+        "depends_on": ["echo"],
+    },
+    {
+        "id": "structure",
+        "name": "Cardio Structure",
+        "modality": "Myocardial structure",
+        "status": "planned_audit_pending",
+        "depends_on": [],
+    },
+    {
+        "id": "monitor",
+        "name": "Cardio Monitor",
+        "modality": "Continuous monitoring",
+        "status": "planned_audit_pending",
+        "depends_on": [],
+    },
+)

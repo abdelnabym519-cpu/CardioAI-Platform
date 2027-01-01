@@ -39,6 +39,10 @@
   .kv dt{color:var(--muted)} .kv dd{margin:0;font-variant-numeric:tabular-nums}
   .scroll{max-height:320px;overflow:auto}
   footer{color:var(--muted);font-size:12px;text-align:center;padding:0 22px 26px}
+  nav.products{border-bottom:1px solid var(--line);background:#f3efe6;padding:8px 22px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  nav.products .pitem{font-size:12.5px;color:var(--muted);border:1px solid var(--line);border-radius:20px;padding:3px 11px;background:#fff}
+  nav.products .pitem.active{color:var(--ink);border-color:#b8ab90;background:#fff;font-weight:600}
+  nav.products .pitem .st{font-size:11px;color:var(--amber)}
 </style>
 </head>
 <body>
@@ -46,6 +50,9 @@
   <div><h1>CardioAI &middot; ECG Workbench</h1><div class="sub">Clinical decision support only &mdash; not an independent medical diagnosis (FDA Jan 2026 CDS / EU MDR Rule 11).</div></div>
   <div id="statusBadges" lang="en" translate="no" dir="ltr" class="notranslate"><span class="badge">health: &hellip;</span> <span class="badge">ecg: &hellip;</span></div>
 </header>
+<nav class="products" id="productNav" lang="en" translate="no" dir="ltr" aria-label="Products">
+  <span class="pitem active">ECG</span><span class="sub">loading products&hellip;</span>
+</nav>
 <main>
   <div class="grid">
     <section class="card">
@@ -207,8 +214,21 @@ $('analyzeBtn').addEventListener('click', async ()=>{
   if(!res.ok){ $('errBox').textContent = 'Request failed (' + res.status + ')'; $('errBox').style.display='block'; return; }
   showResult(body);
 });
+async function loadProducts(){
+  try{
+    const data = await (await fetch('/platform/products')).json();
+    $('productNav').innerHTML = data.products.map(pr=>{
+      const label = pr.name.replace('Cardio ','');
+      const badge = pr.status==='active'
+        ? '<span class="st num"> · '+pr.loaded_sessions+' loaded</span>'
+        : '<span class="st"> · Audit pending</span>';
+      const dep = (pr.depends_on && pr.depends_on.length) ? ' <span class="st">· depends: '+pr.depends_on.join(', ')+'</span>' : '';
+      return '<span class="pitem'+(pr.status==='active'?' active':'')+'" title="'+pr.modality+'">'+label+badge+dep+'</span>';
+    }).join('');
+  }catch(e){ /* nav stays with static ECG item */ }
+}
 window.addEventListener('resize', drawWave);
-refreshStatus(); drawWave();
+refreshStatus(); drawWave(); loadProducts();
 </script>
 </body>
 </html>

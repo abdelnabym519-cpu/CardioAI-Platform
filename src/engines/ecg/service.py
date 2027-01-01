@@ -13,6 +13,8 @@ from typing import Any, Protocol, cast
 
 import numpy as np
 
+from cardioai.runtime.session_manager import SessionManager, default_session_manager
+
 from .clbbb_gate import apply_gate
 from .features_nk_hrv import analyze_features
 from .preprocess import PreprocessConfig, preprocess
@@ -58,12 +60,15 @@ class ECGService:
         variant: str = "12_lead",
         manifest_path: Path = DEFAULT_MANIFEST,
         model_dir: Path = DEFAULT_MODEL_DIR,
+        session_manager: SessionManager | None = None,
     ) -> None:  # noqa: E501
         self._manifest_path = Path(manifest_path)
         self._model_dir = Path(model_dir)
         self._runners: dict[str, RunnerProtocol] = {}
+        self._session_manager = session_manager or default_session_manager
         if runner is not None:
             self._runners[variant] = runner
+            self._session_manager.register(f"ecg:{variant}", runner)
 
     def _get_runner(self, variant: str) -> RunnerProtocol:
         if variant not in self._runners:
@@ -80,6 +85,14 @@ class ECGService:
     def loaded_count(self) -> int:
         """Number of variant runners with a live ONNX session."""
         return sum(1 for r in self._runners.values() if bool(getattr(r, "is_loaded", False)))
+
+    def unload_all(self) -> list[str]:
+        """Release every loaded ECG runner session; returns released keys."""
+        released = self._session_manager.unload_all()
+        for key in list(self._runners):
+            self._session_manager.unload(f"ecg:{key}")
+        self._runners.clear()
+        return released
 
     def status(self) -> dict[str, Any]:
         manifest = load_manifest(self._manifest_path)
