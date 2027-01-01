@@ -381,3 +381,64 @@ def test_clbbb_threshold_custom_override_05():
     g = apply_gate(ecg_age_years=40.0, clbbb_prob=0.35, clbbb_threshold=0.5,
                    clbbb_label_index=20)
     assert g.warning_code is None and g.ecg_age_display == 40.0
+
+
+# ---------- PR #6 beat-alignment regressions ----------
+def _mock_delineate(monkeypatch, r_on, t_off):
+    import neurokit2 as nk
+
+    def fake(cleaned, rpeaks=None, sampling_rate=1000, method="dwt", **kw):
+        return {}, {
+            "ECG_R_Onsets": np.asarray(r_on, dtype=float),
+            "ECG_T_Offsets": np.asarray(t_off, dtype=float),
+        }
+
+    monkeypatch.setattr(nk, "ecg_delineate", fake)
+
+
+def test_qtc_beat_aligned_with_nan_gaps(monkeypatch):
+    from engines.ecg.features_nk_hrv import _qtc_ms
+
+    fs = 500.0
+    rpeaks = np.arange(250, 250 + 8 * 500, 500)  # RR = 1.0 s
+    r_on = rpeaks - 25.0
+    t_off = r_on + 200.0  # QT = 400 ms exactly
+    r_on_gap = r_on.copy()
+    t_off_gap = t_off.copy()
+    r_on_gap[1] = np.nan
+    t_off_gap[3] = np.nan
+    r_on_gap[4] = np.nan
+    t_off_gap[4] = np.nan
+    _mock_delineate(monkeypatch, r_on_gap, t_off_gap)
+    warns: list[str] = []
+    qtc = _qtc_ms(np.zeros(5000), fs, rpeaks, warns)
+    # Old flatnonzero pairing would shift by whole cycles -> multi-second QTc.
+    assert qtc == pytest.approx(400.0, abs=1.0)
+    assert warns == []
+
+
+def test_qtc_insufficient_valid_beats(monkeypatch):
+    from engines.ecg.features_nk_hrv import _qtc_ms
+
+    rpeaks = np.arange(250, 250 + 4 * 500, 500)
+    r_on = rpeaks - 25.0
+    t_off = r_on + 200.0
+    r_on[1:] = np.nan  # only 1 valid beat remains
+    _mock_delineate(monkeypatch, r_on, t_off)
+    warns: list[str] = []
+    assert _qtc_ms(np.zeros(5000), 500.0, rpeaks, warns) is None
+    assert "qtc_computation_failed:insufficient_valid_beats" in warns
+
+
+def test_qtc_out_of_physiological_range(monkeypatch):
+    from engines.ecg.features_nk_hrv import _qtc_ms
+
+    # QT 680 ms with RR 0.72 s -> QTcFridericia ~759 ms: out of [250,700],
+    # while still respecting t_off < next rpeak ordering.
+    rpeaks = np.arange(250, 250 + 6 * 360, 360)
+    r_on = rpeaks - 25.0
+    t_off = r_on + 340.0  # 680 ms at 500 Hz
+    _mock_delineate(monkeypatch, r_on, t_off)
+    warns: list[str] = []
+    assert _qtc_ms(np.zeros(5000), 500.0, rpeaks, warns) is None
+    assert "qtc_computation_failed:out_of_physiological_range" in warns
