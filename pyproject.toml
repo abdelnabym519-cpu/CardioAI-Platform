@@ -17,6 +17,8 @@ dependencies = [
   "fastapi>=0.111,<1",
   "uvicorn>=0.30,<1",
   "numpy>=1.26,<3",
+  "scipy>=1.11",
+  "neurokit2>=0.2",
 ]
 
 [project.optional-dependencies]
