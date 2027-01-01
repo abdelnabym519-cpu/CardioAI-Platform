@@ -1,0 +1,27 @@
+{
+  "engine": "cardio_echo",
+  "schema_version": "1.0.0",
+  "model_name": "PanEcho (single merged ONNX)",
+  "onnx_file": "panecho_single.onnx",
+  "sha256": "31acaaa20d95f6e8b13101c9681b6db2f919a5def1e52e38dc7b2842075b8c78",
+  "size_mb": 161.87,
+  "attestation": "Locally verified on operator workstation (CPUExecutionProvider load): file present, size and SHA-256 recorded 2026; weights never committed to git.",
+  "usage_restriction": "NON_COMMERCIAL_EDUCATIONAL_ONLY",
+  "license": {
+    "weights": "CC BY-NC-SA 4.0",
+    "upstream_code": "AGPLv3 (do NOT copy upstream code into this repository)"
+  },
+  "tasks_file": "panecho_tasks.json",
+  "num_tasks": 40,
+  "input_shape": [
+    1,
+    3,
+    16,
+    224,
+    224
+  ],
+  "normalization": "imagenet",
+  "gls_sign_flip": -1,
+  "provider": "CPUExecutionProvider",
+  "clinical_disclaimer": "Clinical decision support only -- not an independent medical diagnosis. Subject to SaMD requirements (FDA Jan 2026 CDS guidance; EU MDR Rule 11). NON_COMMERCIAL_EDUCATIONAL_ONLY."
+}

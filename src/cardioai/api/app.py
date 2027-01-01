@@ -19,6 +19,7 @@ from ..exceptions import CardioAIError
 from ..logging_config import configure_logging
 
 _ecg_service: Any = None
+_echo_service: Any = None
 
 
 def get_ecg_service() -> Any:
@@ -29,6 +30,16 @@ def get_ecg_service() -> Any:
 
         _ecg_service = ECGService()
     return _ecg_service
+
+def get_echo_service() -> Any:
+    """Lazily build the Echo service (overridable in tests via monkeypatch)."""
+    global _echo_service
+    if _echo_service is None:
+        from engines.echo.service import EchoService
+
+        _echo_service = EchoService()
+    return _echo_service
+
 
 def _models_registered_count() -> int:
     import json as _json
@@ -73,7 +84,8 @@ def create_app() -> FastAPI:
             "status": "ok",
             "version": __version__,
             "models_registered": _models_registered_count(),
-            "models_loaded": get_ecg_service().loaded_count(),
+            "models_loaded": get_ecg_service().loaded_count()
+            + get_echo_service().loaded_count(),
             "max_loaded_sessions": get_ecg_service()._session_manager.max_loaded_sessions,
             "note": "Registered = entries in models/registry.json; loaded = live ONNX sessions",
         }
@@ -93,19 +105,49 @@ def create_app() -> FastAPI:
         products = []
         for prod in PLATFORM_PRODUCTS:
             item = dict(prod)
-            item["loaded_sessions"] = svc.loaded_count() if prod["id"] == "ecg" else 0
+            if prod["id"] == "ecg":
+                item["loaded_sessions"] = svc.loaded_count()
+            elif prod["id"] == "echo":
+                item["loaded_sessions"] = get_echo_service().loaded_count()
+            else:
+                item["loaded_sessions"] = 0
             products.append(item)
         return {"products": products}
 
     @app.post("/runtime/unload")
     def runtime_unload() -> dict[str, Any]:
         svc = get_ecg_service()
-        released = svc.unload_all()
+        released = list(svc.unload_all())
+        for key in get_echo_service().unload_all():
+            if key not in released:
+                released.append(key)
         return {
             "released": released,
-            "models_loaded": svc.loaded_count(),
+            "models_loaded": svc.loaded_count() + get_echo_service().loaded_count(),
             "max_loaded_sessions": svc._session_manager.max_loaded_sessions,
         }
+
+    @app.post("/echo/analyze")
+    def echo_analyze(payload: dict[str, Any]) -> JSONResponse:
+        import numpy as np
+
+        if "video" not in payload:
+            return JSONResponse(
+                status_code=422,
+                content={
+                    "error": "VALIDATION_ERROR",
+                    "message": "payload requires 'video'",
+                },
+            )
+        try:
+            video = np.asarray(payload["video"], dtype=float)
+            result = get_echo_service().analyze(video)
+        except (TypeError, ValueError) as exc:
+            return JSONResponse(
+                status_code=422,
+                content={"error": "VALIDATION_ERROR", "message": str(exc)},
+            )
+        return JSONResponse(status_code=200, content=result)
 
     @app.get("/ecg/status")
     def ecg_status() -> dict[str, Any]:
