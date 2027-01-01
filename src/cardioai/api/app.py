@@ -21,6 +21,7 @@ from ..logging_config import configure_logging
 _ecg_service: Any = None
 _echo_service: Any = None
 _sound_service: Any = None
+_ct_service: Any = None
 
 
 def get_ecg_service() -> Any:
@@ -50,6 +51,16 @@ def get_sound_service() -> Any:
 
         _sound_service = SoundService()
     return _sound_service
+
+
+def get_ct_service() -> Any:
+    """Lazily build the CT service (overridable in tests via monkeypatch)."""
+    global _ct_service
+    if _ct_service is None:
+        from engines.ct.service import CTService
+
+        _ct_service = CTService()
+    return _ct_service
 
 
 def _models_registered_count() -> int:
@@ -97,7 +108,8 @@ def create_app() -> FastAPI:
             "models_registered": _models_registered_count(),
             "models_loaded": get_ecg_service().loaded_count()
             + get_echo_service().loaded_count()
-            + get_sound_service().loaded_count(),
+            + get_sound_service().loaded_count()
+            + get_ct_service().loaded_count(),
             "max_loaded_sessions": get_ecg_service()._session_manager.max_loaded_sessions,
             "note": "Registered = entries in models/registry.json; loaded = live ONNX sessions",
         }
@@ -123,6 +135,8 @@ def create_app() -> FastAPI:
                 item["loaded_sessions"] = get_echo_service().loaded_count()
             elif prod["id"] == "sound":
                 item["loaded_sessions"] = get_sound_service().loaded_count()
+            elif prod["id"] == "ct":
+                item["loaded_sessions"] = get_ct_service().loaded_count()
             else:
                 item["loaded_sessions"] = 0
             products.append(item)
@@ -138,11 +152,15 @@ def create_app() -> FastAPI:
         for key in get_sound_service().unload_all():
             if key not in released:
                 released.append(key)
+        for key in get_ct_service().unload_all():
+            if key not in released:
+                released.append(key)
         return {
             "released": released,
             "models_loaded": svc.loaded_count()
             + get_echo_service().loaded_count()
-            + get_sound_service().loaded_count(),
+            + get_sound_service().loaded_count()
+            + get_ct_service().loaded_count(),
             "max_loaded_sessions": svc._session_manager.max_loaded_sessions,
         }
 
@@ -183,6 +201,31 @@ def create_app() -> FastAPI:
         try:
             logmel = np.asarray(payload["logmel"], dtype=float)
             result = get_sound_service().analyze(logmel)
+        except (TypeError, ValueError) as exc:
+            return JSONResponse(
+                status_code=422,
+                content={"error": "VALIDATION_ERROR", "message": str(exc)},
+            )
+        return JSONResponse(status_code=200, content=result)
+
+    @app.post("/ct/analyze")
+    def ct_analyze(payload: dict[str, Any]) -> JSONResponse:
+        import numpy as np
+
+        if "ct_slice" not in payload:
+            return JSONResponse(
+                status_code=422,
+                content={
+                    "error": "VALIDATION_ERROR",
+                    "message": "payload requires 'ct_slice'",
+                },
+            )
+        try:
+            ct_slice = np.asarray(payload["ct_slice"], dtype=float)
+            threshold = (
+                float(payload["threshold"]) if "threshold" in payload else None
+            )
+            result = get_ct_service().analyze(ct_slice, threshold=threshold)
         except (TypeError, ValueError) as exc:
             return JSONResponse(
                 status_code=422,

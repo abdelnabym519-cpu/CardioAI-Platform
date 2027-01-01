@@ -145,7 +145,7 @@ PLATFORM_PRODUCTS: tuple[dict[str, object], ...] = (
         "id": "ct",
         "name": "Cardio CT",
         "modality": "Cardiac CT",
-        "status": "planned_audit_pending",
+        "status": "active",
         "depends_on": [],
     },
     {

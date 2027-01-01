@@ -1,0 +1,36 @@
+{
+  "engine": "cardio_ct",
+  "schema_version": "1.0.0",
+  "model_name": "Cardio CT heart segmentation (cardio_ct)",
+  "onnx_file": "cardio_ct.onnx",
+  "sha256": "4d492538ebabe4d15d970c32d34a008fdc125c25c5619c02e8eaa61e66e6b622",
+  "size_mb": 0.45,
+  "weights_origin": "SYNTHETIC_PIPELINE_VERIFICATION_BASELINE",
+  "license": {
+    "code": "MIT"
+  },
+  "reference_audit": "TotalSegmentator is Apache-2.0 for the `total` task; an academic license is required for heartchambers_highres / coronary_arteries / aortic_sinuses. No TotalSegmentator code or weights are included in this repository; this engine is an independent clean-room implementation.",
+  "input_name": "ct_slice",
+  "output_name": "mask_logits",
+  "input_shape": [
+    1,
+    1,
+    128,
+    128
+  ],
+  "output_shape": [
+    1,
+    1,
+    128,
+    128
+  ],
+  "window_level": 40,
+  "window_width": 400,
+  "classes": [
+    "background",
+    "heart"
+  ],
+  "val_dice_synthetic": 1.0,
+  "provider": "CPUExecutionProvider",
+  "clinical_disclaimer": "Clinical decision support only -- not an independent medical diagnosis. Subject to SaMD requirements (FDA Jan 2026 CDS guidance; EU MDR Rule 11). Weights origin SYNTHETIC_PIPELINE_VERIFICATION_BASELINE -- pipeline verification only, not clinically validated."
+}
