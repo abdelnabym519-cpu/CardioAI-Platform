@@ -30,8 +30,15 @@ def _record(**kw):
 
 
 def test_shipped_registry_is_empty_and_valid():
+    # Intentional registration (Step 2/PR #4): ECGFounder 12-lead + 1-lead ONNX
+    # metadata registered with verified sha256/MIT; weight files themselves
+    # remain gitignored and absent from the repo.
     reg = load_registry(ROOT / "models/registry.json")
-    assert reg.models == []
+    assert {m.model_id for m in reg.models} == {"ecgfounder_12lead", "ecgfounder_1lead"}
+    for m in reg.models:
+        assert m.verification.value == "verified"
+        assert m.license_name == "MIT"
+        assert len(m.labels) == 150
 
 
 def test_bad_sha256_rejected():

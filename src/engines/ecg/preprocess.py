@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from typing import cast
+from typing import Literal, cast
 
 import numpy as np
 from scipy import signal as sp_signal
@@ -42,8 +42,12 @@ N_SAMPLES = TARGET_FS_HZ * WINDOW_SECONDS  # 5000
 Z_EPS = 1e-8
 
 
+LeadOrder = Literal["heedb_ptbxl", "mimic_iv_ecg"]
+
+
 @dataclass(frozen=True)
 class PreprocessConfig:
+    lead_order: LeadOrder = "heedb_ptbxl"
     target_fs_hz: int = TARGET_FS_HZ
     window_seconds: int = WINDOW_SECONDS
     notch_hz: float | None = 50.0  # configurable: 60.0 (e.g. MIMIC-IV-ECG) or None=off
@@ -106,7 +110,7 @@ def _bandpass_clean(x: np.ndarray, fs: float, notch_hz: float | None, notch_q: f
 
 def _resample_to(x: np.ndarray, fs_in: float, fs_out: int, n_out: int) -> np.ndarray:
     """Linear resample to exactly n_out samples (upstream interp1d approach)."""
-    if x.shape[1] == n_out and int(fs_in) == fs_out:
+    if x.shape[1] == n_out and np.isclose(fs_in, fs_out):
         return x.copy()
     x_old = np.linspace(0.0, x.shape[1] / fs_in, num=x.shape[1], endpoint=True)
     x_new = np.linspace(0.0, x.shape[1] / fs_in, num=n_out, endpoint=True)
@@ -129,6 +133,9 @@ def preprocess(
     cfg = config or PreprocessConfig()
     arr = validate_signal(signal, sampling_rate_hz)
     n_leads = arr.shape[0]
+    if cfg.lead_order == "mimic_iv_ecg" and n_leads == 12:
+        # MIMIC-IV-ECG stores aVF before aVL; swap channels 4/5 -> HEEDB order.
+        arr = arr[[0, 1, 2, 3, 5, 4, 6, 7, 8, 9, 10, 11], :]
     cleaned = _bandpass_clean(arr, float(sampling_rate_hz), cfg.notch_hz, cfg.notch_q)
     n_out = int(cfg.target_fs_hz * cfg.window_seconds)
     resampled = _resample_to(cleaned, float(sampling_rate_hz), cfg.target_fs_hz, n_out)

@@ -68,20 +68,32 @@ def create_app() -> FastAPI:
         return cast(dict[str, Any], get_ecg_service().status())
 
     @app.post("/ecg/analyze")
-    def ecg_analyze(payload: dict[str, Any]) -> dict[str, Any]:
+    def ecg_analyze(payload: dict[str, Any]) -> JSONResponse:
         import numpy as np
 
-        signal = np.asarray(payload["signal"], dtype=float)
-        return cast(
-            dict[str, Any],
-            get_ecg_service().analyze(
+        if "signal" not in payload or "sampling_rate_hz" not in payload:
+            return JSONResponse(
+                status_code=422,
+                content={
+                    "error": "VALIDATION_ERROR",
+                    "message": "payload requires 'signal' and 'sampling_rate_hz'",
+                },
+            )
+        try:
+            signal = np.asarray(payload["signal"], dtype=float)
+            result = get_ecg_service().analyze(
                 signal,
                 float(payload["sampling_rate_hz"]),
                 variant=str(payload.get("variant", "12_lead")),
                 ecg_age_years=payload.get("ecg_age_years"),
                 qrs_duration_ms=payload.get("qrs_duration_ms"),
-            ),
-        )
+            )
+        except (TypeError, ValueError) as exc:
+            return JSONResponse(
+                status_code=422,
+                content={"error": "VALIDATION_ERROR", "message": str(exc)},
+            )
+        return JSONResponse(status_code=200, content=result)
 
     return app
 

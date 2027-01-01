@@ -16,6 +16,37 @@ import sys
 from pathlib import Path
 from typing import Any
 
+# Verified against official HF checkpoints (PyTorch 2.11.0+cpu, 509 tensors).
+NET1D_CONSTANTS: dict[str, Any] = {
+    "base_filters": 64,
+    "ratio": 1,
+    "filter_list": [64, 160, 160, 400, 400, 1024, 1024],
+    "m_blocks_list": [2, 2, 2, 3, 3, 4, 4],
+    "kernel_size": 16,
+    "stride": 2,
+    "groups_width": 16,
+    "n_classes": 150,
+}
+
+
+def extract_state_dict(obj: Any) -> Any:
+    """Accept a pure state_dict or a {"state_dict": ...} wrapper."""
+    if isinstance(obj, dict) and "state_dict" in obj and isinstance(obj["state_dict"], dict):
+        return obj["state_dict"]
+    return obj
+
+
+def strip_numpy_scalar_metadata(state: Any) -> dict[str, Any]:
+    """Opt-in helper: keep tensor values only, drop numpy scalar metadata.
+
+    Raw HF checkpoints may embed numpy.core.multiarray.scalar entries that
+    weights_only=True rejects. Only invoked with --allow-numpy-scalar-metadata.
+    """
+    import torch  # type: ignore[import-untyped]
+
+    state = extract_state_dict(state)
+    return {k: v for k, v in state.items() if isinstance(v, torch.Tensor)}
+
 
 def sha256_file(path: Path) -> str:
     h = hashlib.sha256()
@@ -58,7 +89,18 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--use-bn", action="store_true", help="Net1D use_bn (upstream eval default True)"
     )
-    p.add_argument("--use-do", action="store_true", help="Net1D use_do (disabled by eval() anyway)")
+    p.add_argument(
+        "--use-do",
+        action="store_true",
+        help="Net1D use_do. Default OFF: HF checkpoints trained with "
+        "use_do=False (eval() disables dropout regardless).",
+    )
+    p.add_argument(
+        "--allow-numpy-scalar-metadata",
+        action="store_true",
+        help="Opt-in: if weights_only load fails on numpy scalar metadata, "
+        "reload and strip to a tensor-only state_dict.",
+    )
     p.add_argument(
         "--export-embeddings",
         action="store_true",
@@ -84,7 +126,15 @@ def main(argv: list[str] | None = None) -> int:
     sys.path.insert(0, str(args.upstream_dir))
     from net1d import Net1D  # type: ignore[import-not-found]
 
-    state = torch.load(str(args.checkpoint), map_location="cpu", weights_only=True)
+    try:
+        raw_state = torch.load(str(args.checkpoint), map_location="cpu", weights_only=True)
+        state = extract_state_dict(raw_state)
+    except Exception:
+        if not args.allow_numpy_scalar_metadata:
+            raise
+        raw_state = torch.load(str(args.checkpoint), map_location="cpu", weights_only=False)
+        state = strip_numpy_scalar_metadata(raw_state)
+        print("stripped numpy scalar metadata -> tensor-only state_dict")
     print("checkpoint keys:", sorted(state.keys())[:20], "... total", len(state))
     labels_found = discover_label_table(args.checkpoint.parent)
     print("adjacent label/config files:", json.dumps(labels_found, indent=2))
@@ -92,17 +142,10 @@ def main(argv: list[str] | None = None) -> int:
     in_channels = 12 if args.variant == "12_lead" else 1
     model = Net1D(
         in_channels=in_channels,
-        base_filters=32,
-        ratio=2,
-        filter_list=[32, 64, 128, 256],
-        m_blocks_list=[2, 2, 2, 2],
-        kernel_size=16,
-        stride=2,
-        groups_width=16,
-        n_classes=150,
         use_bn=args.use_bn,
         use_do=args.use_do,
         return_features=args.export_embeddings,
+        **NET1D_CONSTANTS,
     )
     model.load_state_dict(state)
     model.eval()
@@ -119,6 +162,7 @@ def main(argv: list[str] | None = None) -> int:
             input_names=["input"],
             output_names=["logits", "embedding"] if args.export_embeddings else ["logits"],
             opset_version=args.opset,
+            dynamo=False,
             dynamic_axes={"input": {0: "batch"}},
         )
     onnx.checker.check_model(str(out_path))
